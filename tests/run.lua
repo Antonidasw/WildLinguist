@@ -70,6 +70,9 @@ Test("data is loaded with names in both languages", function()
 	en, zh = ns.GetNames("spell", 133)
 	Eq(en, "Fireball", "spell en")
 	Eq(zh, "火球术", "spell zh")
+	en, zh = ns.GetNames("npc", 448)
+	Eq(en, "Hogger", "npc en")
+	Eq(zh, "霍格", "npc zh")
 	Eq(ns.GetNames("item", 99999999), nil, "unknown id")
 	Eq(ns.GetNames("zone", 1), nil, "zones are not looked up by id")
 end)
@@ -234,6 +237,51 @@ Test("/wl finds slang both ways and a click puts the abbreviation in chat", func
 	Eq(wow.chatInserted[1], "UBRS", "inserted")
 end)
 
+-- NPC and place names in chat ------------------------------------------------
+
+Test("English NPC names in chat get the Chinese name", function()
+	Eq(ns.AnnotateIncoming("anyone seen Hogger?"), "anyone seen Hogger" .. Note("霍格") .. "?")
+	Eq(ns.AnnotateIncoming("kill Cairne Bloodhoof"), "kill Cairne Bloodhoof" .. Note("凯恩·血蹄"), "two words")
+	Eq(ns.AnnotateIncoming("kill cairne bloodhoof"), "kill cairne bloodhoof" .. Note("凯恩·血蹄"), "any case")
+end)
+
+Test("shortened names, titles left out and possessives are found", function()
+	Eq(ns.AnnotateIncoming("Rend Blackhand first"), "Rend Blackhand" .. Note("大酋长雷德·黑手") .. " first",
+		"title left out; the name beats the slang word rend")
+	Eq(ns.AnnotateIncoming("drakkisath down"), "drakkisath" .. Note("达基萨斯将军") .. " down", "boss, any case")
+	Eq(ns.AnnotateIncoming("VanCleef drops it"), "VanCleef" .. Note("艾德温·范克里夫") .. " drops it", "family name")
+	Eq(ns.AnnotateIncoming("Mankrik's wife"), "Mankrik's" .. Note("曼科里克") .. " wife", "possessive")
+end)
+
+Test("one-word NPC names must be written as the game writes them", function()
+	Eq(ns.AnnotateIncoming("anyone seen hogger"), "anyone seen hogger", "lower case")
+	Eq(ns.AnnotateIncoming("Mine is better"), "Mine is better", "common words are never names")
+end)
+
+Test("place names are found, with City and The left out", function()
+	Eq(ns.AnnotateIncoming("in stormwind now"), "in stormwind" .. Note("暴风城") .. " now")
+	Eq(ns.AnnotateIncoming("going to tanaris"), "going to tanaris" .. Note("塔纳利斯"))
+	Eq(ns.AnnotateIncoming("lost in the barrens"), "lost in the barrens" .. Note("贫瘠之地"))
+end)
+
+Test("a name is explained once per message, and only when its words are together", function()
+	Eq(ns.AnnotateIncoming("VanCleef, Edwin VanCleef"), "VanCleef" .. Note("艾德温·范克里夫") .. ", Edwin VanCleef")
+	Eq(ns.AnnotateIncoming("Cairne, Bloodhoof"), "Cairne, Bloodhoof", "comma between")
+end)
+
+Test("names in chat can be switched off", function()
+	ns.db.names = false
+	Eq(ns.AnnotateIncoming("anyone seen Hogger?"), "anyone seen Hogger?")
+	ns.db.names = true
+end)
+
+Test("/wl finds NPCs both ways", function()
+	local results = ns.Search("霍格")
+	Eq(results[1].kind, "npc", "kind")
+	Eq(results[1].en, "Hogger", "english")
+	Eq(ns.Search("hogger")[1].zh, "霍格", "chinese")
+end)
+
 -- Tooltips ------------------------------------------------------------------
 
 Test("item tooltips get the English name right after the name line", function()
@@ -263,6 +311,32 @@ Test("spell tooltips without a name line get the English name at the end", funct
 	tooltip:AddLine("火球术")
 	wow.RunTooltipPostCalls(Enum.TooltipDataType.Spell, tooltip)
 	Eq(tooltip.lines[2], "Fireball")
+end)
+
+Test("NPC tooltips get the English name under the Chinese one", function()
+	local tooltip = wow.Tooltip({ type = Enum.TooltipDataType.Unit, guid = "Creature-0-1465-0-2105-448-000043F59F" })
+	tooltip:AddLine("霍格")
+	wow.RunLinePostCalls(Enum.TooltipDataLineType.UnitName, tooltip)
+	tooltip:AddLine("等级 11 精英")
+	wow.RunTooltipPostCalls(Enum.TooltipDataType.Unit, tooltip)
+	Eq(tooltip.lines[2], "Hogger", "line 2")
+	Eq(#tooltip.lines, 3, "added once")
+end)
+
+Test("player and secret unit tooltips are left alone", function()
+	local player = wow.Tooltip({ type = Enum.TooltipDataType.Unit, guid = "Player-1234-0ABCDEF0" })
+	player:AddLine("某人")
+	wow.RunLinePostCalls(Enum.TooltipDataLineType.UnitName, player)
+	wow.RunTooltipPostCalls(Enum.TooltipDataType.Unit, player)
+	Eq(#player.lines, 1, "player")
+	local guid = "Creature-0-1465-0-2105-448-000043F59F"
+	wow.secret[guid] = true
+	local secret = wow.Tooltip({ type = Enum.TooltipDataType.Unit, guid = guid })
+	secret:AddLine("霍格")
+	wow.RunLinePostCalls(Enum.TooltipDataLineType.UnitName, secret)
+	wow.RunTooltipPostCalls(Enum.TooltipDataType.Unit, secret)
+	Eq(#secret.lines, 1, "secret guid")
+	wow.secret = {}
 end)
 
 Test("tooltips are left alone when switched off", function()

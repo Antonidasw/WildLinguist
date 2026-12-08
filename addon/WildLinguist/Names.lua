@@ -1,10 +1,10 @@
--- Name lookups: the official English and Chinese names of items and spells.
+-- Name lookups: the English and Chinese names of items, spells and NPCs.
 local _, ns = ...
 
 local data = ns.data or {}
 local Split = ns.Split
 
-local BY_ID = { item = true, spell = true }
+local BY_ID = { item = true, spell = true, npc = true }
 
 -- Returns english, chinese from the bundled data, or nil if unknown.
 function ns.GetNames(kind, id)

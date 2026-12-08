@@ -167,7 +167,7 @@ C_Spell = {
 
 Enum = {
 	TooltipDataType = { Item = 0, Spell = 1, Unit = 2 },
-	TooltipDataLineType = { SpellName = 13, ItemName = 22 },
+	TooltipDataLineType = { UnitName = 2, SpellName = 13, ItemName = 22 },
 }
 
 TooltipDataProcessor = {

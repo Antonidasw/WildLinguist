@@ -1,5 +1,5 @@
 -- /wl: look up names in both directions, Chinese -> English and English ->
--- Chinese, over slang, items, spells and zones. Click an English name in the
+-- Chinese, over slang, items, spells, NPCs and zones. Click an English name in the
 -- result to put it in the chat box; shift-click an item or spell to put its
 -- link.
 local addonName, ns = ...
@@ -8,8 +8,8 @@ local data = ns.data or {}
 local Split = ns.Split
 
 local MAX_SHOWN = 12
-local KIND_ORDER = { slang = 0, item = 1, spell = 2, zone = 3 }
-local KIND_LABEL = { slang = "黑话", item = "物品", spell = "法术", zone = "地区" }
+local KIND_ORDER = { slang = 0, item = 1, spell = 2, npc = 3, zone = 4 }
+local KIND_LABEL = { slang = "黑话", item = "物品", spell = "法术", npc = "NPC", zone = "地区" }
 
 -- Returns every match, best first: exact names, then names that start with
 -- the query, then names that contain it; shorter names first. A query with
@@ -61,6 +61,9 @@ function ns.Search(query)
 	end
 	for id, entry in pairs(data.spell or {}) do
 		Consider("spell", id, entry)
+	end
+	for id, entry in pairs(data.npc or {}) do
+		Consider("npc", id, entry)
 	end
 	for index, entry in ipairs(data.zone or {}) do
 		Consider("zone", index, entry)
@@ -191,10 +194,11 @@ ns.OnLinkClicked = OnLinkClicked
 
 -- Settings: /wl opt <name> on|off
 local OPTIONS = {
-	{ key = "tooltip", label = "鼠标提示里显示英文名" },
+	{ key = "tooltip", label = "鼠标提示里显示英文名（物品、法术、NPC）" },
 	{ key = "loot", label = "拾取窗口、Roll 点框显示英文名" },
 	{ key = "outgoing", label = "发出的物品/法术链接换成英文" },
 	{ key = "incoming", label = "聊天里的链接后面加另一种语言" },
+	{ key = "names", label = "聊天里的英文 NPC 名、地名后面加中文" },
 	{ key = "slang", label = "聊天里的黑话、缩写后面加中文" },
 }
 

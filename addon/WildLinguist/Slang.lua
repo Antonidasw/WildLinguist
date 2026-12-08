@@ -1,6 +1,6 @@
 -- Slang: abbreviations and chat shorthand (UBRS, LF2M, WTS, oom, ty ...)
--- get their meaning in Chinese after them, e.g. "UBRS(黑上)". The
--- glossary is glossary/slang.txt, turned into Data/Slang.lua.
+-- and what they mean in Chinese. The glossary is glossary/slang.txt, turned
+-- into Data/Slang.lua; Mentions.lua puts the meanings into chat.
 local _, ns = ...
 
 local entries = (ns.data and ns.data.slang) or {}
@@ -70,17 +70,4 @@ function ns.LookupSlang(word)
 		end
 	end
 	return nil
-end
-
--- Adds the Chinese after each slang word of a piece of plain chat text (no
--- links or colour codes in it). seen keeps one note per entry per message.
-function ns.AnnotateSlang(text, seen)
-	seen = seen or {}
-	return (text:gsub("%w+", function(word)
-		local entry, chinese = ns.LookupSlang(word)
-		if entry and not seen[entry] then
-			seen[entry] = true
-			return word .. ns.NOTE_CODE .. "(" .. chinese .. ")|r"
-		end
-	end))
 end

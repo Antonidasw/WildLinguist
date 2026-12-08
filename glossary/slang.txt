@@ -84,7 +84,7 @@ AV | 奥山 | 奥特兰克山谷 | Alterac Valley | pvp
 WSG | 战歌 | 战歌峡谷 | Warsong Gulch | pvp
 AB | 阿拉希 | 阿拉希盆地 | Arathi Basin | pvp
 gank, ganks, ganked, ganking | 偷袭/虐菜 |  | Gank | pvp
-camp, camped, camping | 蹲守/守尸 |  | Camping | pvp
+camp, camped, camping | 怪群/蹲守 |  | Camp of mobs / camping | pvp
 HK, HKs | 荣誉击杀 |  | Honorable kill | pvp
 DK, DKs | 不名誉击杀 |  | Dishonorable kill | pvp
 
@@ -207,7 +207,7 @@ rez, rezz, res, ress | 复活 |  | Resurrect | combat
 brez, BR | 战复 |  | Battle resurrection | combat
 SS | 灵魂石/南海镇 |  | Soulstone / Southshore | combat
 WB, WBs | 世界buff/欢迎回来 |  | World buffs / welcome back | combat
-rend | 酋长的祝福 |  | Warchief's Blessing (Rend buff) | combat
+rend | 雷德·黑手/酋长的祝福 |  | Rend Blackhand / Warchief's Blessing, his buff | combat
 songflower | 风歌夜曲 |  | Songflower Serenade | combat
 proc, procs | 触发 |  | Proc | combat
 crit, crits | 暴击 |  | Critical strike | combat

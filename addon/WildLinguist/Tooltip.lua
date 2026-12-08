@@ -1,5 +1,5 @@
--- Tooltips: the official English name, in light blue, right under the
--- Chinese name of an item or spell.
+-- Tooltips: the English name, in light blue, right under the Chinese name of
+-- an item, a spell or an NPC.
 local _, ns = ...
 
 -- Tooltip infos whose English line was added in the current build of the
@@ -8,15 +8,42 @@ local _, ns = ...
 -- so the mark is cleared at the end of each build.
 local done = setmetatable({}, { __mode = "k" })
 
-local function KindOf(tooltipType)
-	local types = Enum and Enum.TooltipDataType
-	if not types then
+-- The NPC ID inside a creature GUID: Creature-0-<server>-<instance>-<zone>-<npc ID>-<spawn>.
+function ns.NpcIDFromGUID(guid)
+	if type(guid) ~= "string" or not ns.IsUsable(guid) then
 		return nil
 	end
-	if tooltipType == types.Item then
-		return "item"
-	elseif tooltipType == types.Spell then
-		return "spell"
+	local unitType, id = guid:match("^(%a+)%-.-%-.-%-.-%-.-%-(%d+)%-")
+	if unitType == "Creature" or unitType == "Vehicle" then
+		return tonumber(id)
+	end
+	return nil
+end
+
+-- What the tooltip shows, as a kind and an ID of the bundled data.
+local function Subject(tooltip, data)
+	local types = Enum and Enum.TooltipDataType
+	if not types or not ns.IsUsable(data.type) then
+		return nil
+	end
+	if data.type == types.Item or data.type == types.Spell then
+		if not ns.IsUsable(data.id) then
+			return nil
+		end
+		return data.type == types.Item and "item" or "spell", data.id
+	end
+	if data.type == types.Unit then
+		local guid = data.guid
+		if not guid and tooltip.GetUnit then
+			local _, unit = tooltip:GetUnit()
+			if unit and ns.IsUsable(unit) and UnitGUID then
+				guid = UnitGUID(unit)
+			end
+		end
+		local id = ns.NpcIDFromGUID(guid)
+		if id then
+			return "npc", id
+		end
 	end
 	return nil
 end
@@ -27,14 +54,14 @@ local function AddEnglish(tooltip, info)
 		return false
 	end
 	local data = info.tooltipData
-	if not data or not ns.IsUsable(data.type) or not ns.IsUsable(data.id) then
+	if not data then
 		return false
 	end
-	local kind = KindOf(data.type)
+	local kind, id = Subject(tooltip, data)
 	if not kind then
 		return false
 	end
-	local english = ns.GetNames(kind, data.id)
+	local english = ns.GetNames(kind, id)
 	if not english then
 		return false
 	end
@@ -86,6 +113,12 @@ ns.OnLogin(function()
 	if lineTypes.SpellName then
 		TooltipDataProcessor.AddLinePostCall(lineTypes.SpellName, OnNameLine)
 	end
+	if lineTypes.UnitName then
+		TooltipDataProcessor.AddLinePostCall(lineTypes.UnitName, OnNameLine)
+	end
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, OnTooltipDone)
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Spell, OnTooltipDone)
+	if Enum.TooltipDataType.Unit then
+		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, OnTooltipDone)
+	end
 end)

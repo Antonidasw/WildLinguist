@@ -5,10 +5,11 @@ local addonName, ns = ...
 ns.name = addonName
 
 ns.defaults = {
-	tooltip = true,   -- English name under the Chinese one in item and spell tooltips
+	tooltip = true,   -- English name under the Chinese one in item, spell and NPC tooltips
 	loot = true,      -- English names on the loot window and the need/greed frames
 	outgoing = true,  -- item and spell links you send are switched to English
 	incoming = true,  -- links in chat get the other language's name after them
+	names = true,     -- English NPC and place names in chat get their Chinese name
 	slang = true,     -- slang and abbreviations in chat get their meaning in Chinese
 }
 

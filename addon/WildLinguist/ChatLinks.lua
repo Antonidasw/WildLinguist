@@ -5,7 +5,8 @@
 --    to the official English name.
 --  * Incoming: after each link in chat, the name in the other language is
 --    added in grey: Chinese after an English link, English after a Chinese one.
---    Slang words get their Chinese meaning the same way (see Slang.lua).
+--    English NPC and place names and slang get their Chinese the same way
+--    (see Mentions.lua).
 local _, ns = ...
 
 -- |H<kind>:<id><more link data>|h[<text>]|h
@@ -99,22 +100,22 @@ local function LinkNote(linkText)
 end
 
 -- Returns the message with notes added: the other language's name after each
--- link it knows (setting "incoming"), and the Chinese after slang words
--- (setting "slang").
+-- link it knows (setting "incoming"), the Chinese after English NPC and place
+-- names (setting "names") and after slang words (setting "slang").
 function ns.AnnotateIncoming(message)
 	if type(message) ~= "string" then
 		return message
 	end
-	local links, slang = ns.db.incoming, ns.db.slang
-	if not slang and (not links or not message:find("|H", 1, true)) then
+	local links, names, slang = ns.db.incoming, ns.db.names, ns.db.slang
+	if not names and not slang and (not links or not message:find("|H", 1, true)) then
 		return message
 	end
 	local pieces = Pieces(message)
 	local out, changed, pending, seen = {}, false, nil, {}
 	for i, piece in ipairs(pieces) do
 		local text = piece.text
-		if piece.plain and slang then
-			text = ns.AnnotateSlang(text, seen)
+		if piece.plain and (names or slang) then
+			text = ns.AnnotateWords(text, seen, names, slang)
 		end
 		out[#out + 1] = text
 		if piece.link and links then
@@ -178,7 +179,7 @@ local CHAT_EVENTS = {
 local lastIn, lastOut
 
 local function IncomingFilter(_, _, message, ...)
-	if not (ns.db.incoming or ns.db.slang) or type(message) ~= "string" or not ns.IsUsable(message) then
+	if not (ns.db.incoming or ns.db.names or ns.db.slang) or type(message) ~= "string" or not ns.IsUsable(message) then
 		return false
 	end
 	local annotated
