@@ -42,3 +42,7 @@
 
 - 数据：`python3 tools/build_data.py` 从 [wago.tools](https://wago.tools) 下载无限最新版本的游戏数据表，重新生成 `addon/WildLinguist/Data/*.lua`。游戏更新后跑一次再提交。
 - 测试：`lua5.1 tests/run.lua`。测试用 `tests/wow_stubs.lua` 模拟游戏接口，载入真实数据跑。
+
+## 许可证
+
+代码使用 [MIT 许可证](LICENSE)。`addon/WildLinguist/Data/` 里的物品、法术、地区名是暴雪的游戏数据，版权归暴雪娱乐所有，不在 MIT 许可范围内。
