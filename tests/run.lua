@@ -1,0 +1,300 @@
+-- Unit tests for the WildLinguist addon, outside the game.
+-- Run from the repository root:  lua5.1 tests/run.lua
+-- The game API is replaced by small stand-ins (tests/wow_stubs.lua); the
+-- addon files are loaded in the order of the .toc, with the real data.
+
+package.path = "tests/?.lua;" .. package.path
+local wow = require("wow_stubs")
+
+local ADDON_DIR = "addon/WildLinguist/"
+local ns = {}
+
+local function LoadAddon()
+	local toc = assert(io.open(ADDON_DIR .. "WildLinguist.toc"))
+	for line in toc:lines() do
+		line = line:gsub("\r$", "")
+		if line ~= "" and not line:find("^#") then
+			local path = ADDON_DIR .. line:gsub("\\", "/")
+			local chunk = assert(loadfile(path))
+			chunk("WildLinguist", ns)
+		end
+	end
+	toc:close()
+end
+
+LoadAddon()
+wow.Fire("PLAYER_LOGIN")
+
+-- Test runner ---------------------------------------------------------------
+
+local passed, failed = 0, 0
+
+local function Test(name, fn)
+	wow.ResetCapture()
+	local ok, err = pcall(fn)
+	if ok then
+		passed = passed + 1
+	else
+		failed = failed + 1
+		print("FAIL  " .. name .. "\n      " .. tostring(err))
+	end
+end
+
+local function Eq(actual, expected, what)
+	if actual ~= expected then
+		error(("%s\n      expected: %s\n      actual:   %s"):format(what or "value", tostring(expected), tostring(actual)), 2)
+	end
+end
+
+local function Has(text, part, what)
+	if type(text) ~= "string" or not text:find(part, 1, true) then
+		error(("%s: %q not found in %q"):format(what or "text", part, tostring(text)), 2)
+	end
+end
+
+local function ItemLink(id, name, quality)
+	return ("|cnIQ%d:|Hitem:%d::::::::60:::::|h[%s]|h|r"):format(quality or 1, id, name)
+end
+
+local function SpellLink(id, name)
+	return ("|cff71d5ff|Hspell:%d:0|h[%s]|h|r"):format(id, name)
+end
+
+-- Data ----------------------------------------------------------------------
+
+Test("data is loaded with names in both languages", function()
+	Eq(ns.data.build ~= nil, true, "build")
+	local en, zh = ns.GetNames("item", 19019)
+	Eq(en, "Thunderfury, Blessed Blade of the Windseeker", "item en")
+	Eq(zh, "雷霆之怒，逐风者的祝福之剑", "item zh")
+	en, zh = ns.GetNames("spell", 133)
+	Eq(en, "Fireball", "spell en")
+	Eq(zh, "火球术", "spell zh")
+	Eq(ns.GetNames("item", 99999999), nil, "unknown id")
+	Eq(ns.GetNames("zone", 1), nil, "zones are not looked up by id")
+end)
+
+-- Outgoing links ------------------------------------------------------------
+
+Test("a Chinese item link is sent in English", function()
+	local text = "要 " .. ItemLink(19019, "雷霆之怒，逐风者的祝福之剑", 5) .. " 吗"
+	Eq(ns.ConvertOutgoing(text), "要 " .. ItemLink(19019, "Thunderfury, Blessed Blade of the Windseeker", 5) .. " 吗")
+end)
+
+Test("spell links and several links in one message are converted", function()
+	local text = SpellLink(133, "火球术") .. " and " .. ItemLink(2589, "亚麻布")
+	Eq(ns.ConvertOutgoing(text), SpellLink(133, "Fireball") .. " and " .. ItemLink(2589, "Linen Cloth"))
+end)
+
+Test("English, unknown and non-item links are left alone", function()
+	local english = ItemLink(6948, "Hearthstone")
+	Eq(ns.ConvertOutgoing(english), english, "english link")
+	local unknown = ItemLink(99999999, "神秘物品")
+	Eq(ns.ConvertOutgoing(unknown), unknown, "unknown id")
+	local player = "|Hplayer:Bob-Realm|h[Bob]|h hi"
+	Eq(ns.ConvertOutgoing(player), player, "player link")
+	Eq(ns.ConvertOutgoing("no links at all"), "no links at all", "plain text")
+end)
+
+Test("a link whose text differs from the data is left alone", function()
+	local odd = ItemLink(19019, "别的名字")
+	Eq(ns.ConvertOutgoing(odd), odd)
+end)
+
+Test("the client's own name counts when the data is older", function()
+	wow.clientItemNames[19019] = "雷霆之怒（新）"
+	local text = ItemLink(19019, "雷霆之怒（新）")
+	Eq(ns.ConvertOutgoing(text), ItemLink(19019, "Thunderfury, Blessed Blade of the Windseeker"))
+	wow.clientItemNames[19019] = nil
+end)
+
+Test("an icon after the name in the link text is kept", function()
+	local icon = " |A:Professions-ChatIcon-Quality-Tier3:17:15::1|a"
+	local text = ItemLink(2589, "亚麻布" .. icon)
+	Eq(ns.ConvertOutgoing(text), ItemLink(2589, "Linen Cloth" .. icon))
+end)
+
+Test("a message too long in English is sent unchanged", function()
+	local text = string.rep("啊", 70) .. ItemLink(19019, "雷霆之怒，逐风者的祝福之剑")
+	local out, tooLong = ns.ConvertOutgoing(text)
+	Eq(out, text, "text")
+	Eq(tooLong, true, "flag")
+end)
+
+Test("the pre-send event rewrites the chat box text", function()
+	local box = wow.EditBox(SpellLink(116, "寒冰箭") .. " 打它")
+	wow.TriggerEvent("ChatFrame.OnEditBoxPreSendText", box)
+	Eq(box:GetText(), SpellLink(116, "Frostbolt") .. " 打它")
+end)
+
+Test("the pre-send event does nothing when switched off or text is secret", function()
+	ns.db.outgoing = false
+	local box = wow.EditBox(SpellLink(116, "寒冰箭"))
+	wow.TriggerEvent("ChatFrame.OnEditBoxPreSendText", box)
+	Eq(box:GetText(), SpellLink(116, "寒冰箭"), "switched off")
+	ns.db.outgoing = true
+	local secret = wow.EditBox(SpellLink(116, "寒冰箭"))
+	wow.secret[secret:GetText()] = true
+	wow.TriggerEvent("ChatFrame.OnEditBoxPreSendText", secret)
+	Eq(secret.setTextCalls, 0, "secret text untouched")
+	wow.secret = {}
+end)
+
+-- Incoming links ------------------------------------------------------------
+
+Test("an English link in chat gets the Chinese name after it", function()
+	local message = "need " .. ItemLink(19019, "Thunderfury, Blessed Blade of the Windseeker") .. "?"
+	Eq(ns.AnnotateIncoming(message),
+		"need " .. ItemLink(19019, "Thunderfury, Blessed Blade of the Windseeker")
+		.. "|cff9d9d9d(雷霆之怒，逐风者的祝福之剑)|r?")
+end)
+
+Test("a Chinese link in chat gets the English name after it", function()
+	local message = "你获得了物品：" .. ItemLink(2589, "亚麻布") .. "x2。"
+	Eq(ns.AnnotateIncoming(message), "你获得了物品：" .. ItemLink(2589, "亚麻布") .. "|cff9d9d9d(Linen Cloth)|r" .. "x2。")
+end)
+
+Test("messages without known links are returned as they are", function()
+	local plain = "lf tank for deadmines"
+	Eq(ns.AnnotateIncoming(plain), plain, "plain")
+	local unknown = ItemLink(99999999, "Mystery")
+	Eq(ns.AnnotateIncoming(unknown), unknown, "unknown")
+end)
+
+Test("the chat filter returns the annotated message with the other arguments", function()
+	local filter = wow.chatFilters.CHAT_MSG_PARTY
+	Eq(type(filter), "function", "filter registered")
+	local message = SpellLink(133, "Fireball")
+	local discard, newMessage, author = filter({}, "CHAT_MSG_PARTY", message, "Bob-Realm")
+	Eq(discard, false, "discard")
+	Has(newMessage, "(火球术)", "annotated")
+	Eq(author, "Bob-Realm", "author kept")
+	local same = { filter({}, "CHAT_MSG_PARTY", "hello", "Bob") }
+	Eq(#same, 1, "unchanged message returns only false")
+	ns.db.incoming = false
+	Eq(select(2, filter({}, "CHAT_MSG_PARTY", message, "Bob")), nil, "switched off")
+	ns.db.incoming = true
+end)
+
+-- Tooltips ------------------------------------------------------------------
+
+Test("item tooltips get the English name right after the name line", function()
+	local tooltip = wow.Tooltip({ type = Enum.TooltipDataType.Item, id = 19019 })
+	tooltip:AddLine("雷霆之怒，逐风者的祝福之剑")
+	wow.RunLinePostCalls(Enum.TooltipDataLineType.ItemName, tooltip)
+	tooltip:AddLine("拾取后绑定")
+	wow.RunTooltipPostCalls(Enum.TooltipDataType.Item, tooltip)
+	Eq(tooltip.lines[2], "Thunderfury, Blessed Blade of the Windseeker", "line 2")
+	Eq(#tooltip.lines, 3, "added once")
+end)
+
+Test("a rebuilt tooltip gets the English line again", function()
+	local tooltip = wow.Tooltip({ type = Enum.TooltipDataType.Item, id = 2589 })
+	for _ = 1, 2 do
+		tooltip.lines = {}
+		tooltip:AddLine("亚麻布")
+		wow.RunLinePostCalls(Enum.TooltipDataLineType.ItemName, tooltip)
+		wow.RunTooltipPostCalls(Enum.TooltipDataType.Item, tooltip)
+		Eq(tooltip.lines[2], "Linen Cloth", "rebuild")
+		Eq(#tooltip.lines, 2, "once per build")
+	end
+end)
+
+Test("spell tooltips without a name line get the English name at the end", function()
+	local tooltip = wow.Tooltip({ type = Enum.TooltipDataType.Spell, id = 133 })
+	tooltip:AddLine("火球术")
+	wow.RunTooltipPostCalls(Enum.TooltipDataType.Spell, tooltip)
+	Eq(tooltip.lines[2], "Fireball")
+end)
+
+Test("tooltips are left alone when switched off", function()
+	ns.db.tooltip = false
+	local tooltip = wow.Tooltip({ type = Enum.TooltipDataType.Item, id = 19019 })
+	tooltip:AddLine("x")
+	wow.RunLinePostCalls(Enum.TooltipDataLineType.ItemName, tooltip)
+	wow.RunTooltipPostCalls(Enum.TooltipDataType.Item, tooltip)
+	Eq(#tooltip.lines, 1)
+	ns.db.tooltip = true
+end)
+
+-- Loot ----------------------------------------------------------------------
+
+Test("roll frames show the English name under the Chinese one", function()
+	local frame = wow.Frame()
+	frame.Name = wow.FontString(125, 30, "MIDDLE", 13)
+	frame.rollID = 7
+	wow.rollLinks[7] = ItemLink(19019, "雷霆之怒，逐风者的祝福之剑", 5)
+	wow.CallHooks("GroupLootFrame_SetupItemDisplay", frame)
+	local label = frame.fontStrings[1]
+	Eq(label.text, "Thunderfury, Blessed Blade of the Windseeker", "text")
+	Eq(label.shown, true, "shown")
+	-- 30 high, 13 of text in the middle: text ends 21.5 down; label 1 below it.
+	Eq(label.point[5], -22.5, "y offset")
+end)
+
+Test("loot rows show the English name and hide it for money", function()
+	local row = wow.LootRow(1, wow.FontString(150, 30, "TOP", 13))
+	wow.lootLinks[1] = ItemLink(2589, "亚麻布")
+	wow.InitLootRow(row)
+	local label = row.fontStrings[1]
+	Eq(label.text, "Linen Cloth", "text")
+	Eq(label.point[5], -14, "y offset")
+	wow.lootLinks[1] = nil
+	wow.InitLootRow(row)
+	Eq(label.shown, false, "hidden for money")
+end)
+
+-- Lookup --------------------------------------------------------------------
+
+Test("Chinese search finds the English name, exact match first", function()
+	local results = ns.Search("炉石")
+	Eq(results[1].zh, "炉石", "exact first")
+	Eq(results[1].en, "Hearthstone", "english")
+	Eq(results[1].kind, "item", "items before spells")
+end)
+
+Test("English search ignores case and finds zones", function()
+	local results = ns.Search("stranglethorn vale")
+	Eq(results[1].kind, "zone", "kind")
+	Eq(results[1].zh, "荆棘谷", "chinese")
+end)
+
+Test("identical spell names are listed once", function()
+	local count = 0
+	for _, result in ipairs(ns.Search("Fireball")) do
+		if result.kind == "spell" and result.en == "Fireball" then
+			count = count + 1
+		end
+	end
+	Eq(count, 1)
+end)
+
+Test("/wl prints clickable results, and a click puts the English in chat", function()
+	SlashCmdList.WILDLINGUIST("雷霆之怒，逐风者")
+	Has(wow.printed[1], "雷霆之怒", "header")
+	Has(wow.printed[2], "|Haddon:WildLinguist:item:19019|h[Thunderfury, Blessed Blade of the Windseeker]|h", "link")
+	wow.TriggerEvent("SetItemRef", "addon:WildLinguist:item:19019", "[x]", "LeftButton")
+	Eq(wow.chatInserted[1], "Thunderfury, Blessed Blade of the Windseeker", "inserted")
+end)
+
+Test("shift-click puts the game's item link in chat", function()
+	wow.shift = true
+	wow.TriggerEvent("SetItemRef", "addon:WildLinguist:item:19019", "[x]", "LeftButton")
+	Has(wow.chatInserted[1], "|Hitem:19019", "game link")
+	wow.shift = false
+end)
+
+Test("/wl opt switches settings", function()
+	SlashCmdList.WILDLINGUIST("opt loot off")
+	Eq(ns.db.loot, false, "off")
+	SlashCmdList.WILDLINGUIST("opt loot")
+	Eq(ns.db.loot, true, "toggled back")
+	Eq(WildLinguistDB, ns.db, "saved variable")
+end)
+
+Test("nothing went wrong at start-up", function()
+	Eq(#wow.startupErrors, 0, "start-up errors")
+end)
+
+print(("%d passed, %d failed"):format(passed, failed))
+os.exit(failed == 0 and 0 or 1)

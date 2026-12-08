@@ -1,0 +1,238 @@
+-- Minimal stand-ins for the parts of the WoW: Forever UI API that the addon
+-- uses, recording what the addon does with them.
+local wow = {
+	printed = {},
+	startupErrors = {},
+	chatInserted = {},
+	chatFilters = {},
+	clientItemNames = {},
+	rollLinks = {},
+	lootLinks = {},
+	secret = {},
+	shift = false,
+}
+
+local eventFrames = {}
+local callbacks = {}
+local hooks = {}
+local linePostCalls = {}
+local tooltipPostCalls = {}
+local lootRowCallbacks = {}
+
+function wow.ResetCapture()
+	wow.printed = {}
+	wow.chatInserted = {}
+end
+
+-- Frames and font strings -----------------------------------------------------
+
+function wow.FontString(width, height, justifyV, stringHeight)
+	local fs = { width = width or 100, height = height or 12, justifyV = justifyV or "MIDDLE",
+		stringHeight = stringHeight or 12, shown = true }
+	function fs:SetJustifyH() end
+	function fs:SetJustifyV(v) self.justifyV = v end
+	function fs:GetJustifyV() return self.justifyV end
+	function fs:SetWordWrap() end
+	function fs:SetTextColor() end
+	function fs:SetText(text) self.text = text end
+	function fs:GetText() return self.text end
+	function fs:GetStringHeight() return self.stringHeight end
+	function fs:GetHeight() return self.height end
+	function fs:GetWidth() return self.width end
+	function fs:SetWidth(w) self.width = w end
+	function fs:ClearAllPoints() self.point = nil end
+	function fs:SetPoint(...) self.point = { ... } end
+	function fs:Show() self.shown = true end
+	function fs:Hide() self.shown = false end
+	return fs
+end
+
+function wow.Frame()
+	local frame = { events = {}, scripts = {}, fontStrings = {} }
+	function frame:RegisterEvent(event) self.events[event] = true end
+	function frame:UnregisterEvent(event) self.events[event] = nil end
+	function frame:SetScript(name, fn) self.scripts[name] = fn end
+	function frame:CreateFontString()
+		local fs = wow.FontString()
+		self.fontStrings[#self.fontStrings + 1] = fs
+		return fs
+	end
+	return frame
+end
+
+function CreateFrame()
+	local frame = wow.Frame()
+	eventFrames[#eventFrames + 1] = frame
+	return frame
+end
+
+function wow.Fire(event, ...)
+	for _, frame in ipairs(eventFrames) do
+		if frame.events[event] and frame.scripts.OnEvent then
+			frame.scripts.OnEvent(frame, event, ...)
+		end
+	end
+end
+
+DEFAULT_CHAT_FRAME = {
+	AddMessage = function(_, text)
+		wow.printed[#wow.printed + 1] = text
+		if text:find("start-up error", 1, true) then
+			wow.startupErrors[#wow.startupErrors + 1] = text
+		end
+	end,
+}
+
+-- Secret values ---------------------------------------------------------------
+
+function issecretvalue(value)
+	return wow.secret[value] == true
+end
+
+-- Callback registry -----------------------------------------------------------
+
+EventRegistry = {
+	RegisterCallback = function(_, event, fn, owner)
+		callbacks[event] = callbacks[event] or {}
+		callbacks[event][owner] = fn
+	end,
+}
+
+function wow.TriggerEvent(event, ...)
+	for owner, fn in pairs(callbacks[event] or {}) do
+		fn(owner, ...)
+	end
+end
+
+function hooksecurefunc(name, hook)
+	assert(type(_G[name]) == "function", "hooking a missing function " .. tostring(name))
+	hooks[name] = hooks[name] or {}
+	table.insert(hooks[name], hook)
+end
+
+function wow.CallHooks(name, ...)
+	_G[name](...)
+	for _, hook in ipairs(hooks[name] or {}) do
+		hook(...)
+	end
+end
+
+-- Chat --------------------------------------------------------------------------
+
+ChatFrameUtil = {
+	AddMessageEventFilter = function(event, fn)
+		wow.chatFilters[event] = fn
+	end,
+	InsertLink = function(text)
+		wow.chatInserted[#wow.chatInserted + 1] = text
+		return true
+	end,
+	OpenChat = function(text)
+		wow.chatInserted[#wow.chatInserted + 1] = text
+	end,
+}
+
+function wow.EditBox(text)
+	local box = { text = text, setTextCalls = 0 }
+	function box:GetText() return self.text end
+	function box:SetText(t)
+		self.text = t
+		self.setTextCalls = self.setTextCalls + 1
+	end
+	return box
+end
+
+SlashCmdList = {}
+
+function IsShiftKeyDown()
+	return wow.shift
+end
+
+-- Items and spells --------------------------------------------------------------
+
+C_Item = {
+	GetItemNameByID = function(id) return wow.clientItemNames[id] end,
+	GetItemInfo = function(id)
+		return "name", ("|cnIQ1:|Hitem:%d::::::::60:::::|h[name]|h|r"):format(id)
+	end,
+	RequestLoadItemDataByID = function() end,
+}
+
+C_Spell = {
+	GetSpellName = function() return nil end,
+	GetSpellLink = function(id) return ("|cff71d5ff|Hspell:%d:0|h[name]|h|r"):format(id) end,
+}
+
+-- Tooltips ----------------------------------------------------------------------
+
+Enum = {
+	TooltipDataType = { Item = 0, Spell = 1, Unit = 2 },
+	TooltipDataLineType = { SpellName = 13, ItemName = 22 },
+}
+
+TooltipDataProcessor = {
+	AddLinePostCall = function(lineType, fn)
+		linePostCalls[lineType] = linePostCalls[lineType] or {}
+		table.insert(linePostCalls[lineType], fn)
+	end,
+	AddTooltipPostCall = function(tooltipType, fn)
+		tooltipPostCalls[tooltipType] = tooltipPostCalls[tooltipType] or {}
+		table.insert(tooltipPostCalls[tooltipType], fn)
+	end,
+}
+
+function wow.Tooltip(tooltipData)
+	local info = { tooltipData = tooltipData }
+	local tooltip = { lines = {} }
+	function tooltip:AddLine(text) self.lines[#self.lines + 1] = text end
+	function tooltip:GetProcessingTooltipInfo() return info end
+	return tooltip
+end
+
+function wow.RunLinePostCalls(lineType, tooltip)
+	for _, fn in ipairs(linePostCalls[lineType] or {}) do
+		fn(tooltip, {})
+	end
+end
+
+function wow.RunTooltipPostCalls(tooltipType, tooltip)
+	for _, fn in ipairs(tooltipPostCalls[tooltipType] or {}) do
+		fn(tooltip, tooltip:GetProcessingTooltipInfo().tooltipData)
+	end
+end
+
+-- Loot ----------------------------------------------------------------------------
+
+function GroupLootFrame_SetupItemDisplay() end
+
+function GetLootRollItemLink(rollID)
+	return wow.rollLinks[rollID]
+end
+
+function GetLootSlotLink(slot)
+	return wow.lootLinks[slot]
+end
+
+LootFrame = { ScrollBox = {} }
+
+ScrollUtil = {
+	AddInitializedFrameCallback = function(scrollBox, fn, owner)
+		assert(scrollBox == LootFrame.ScrollBox)
+		lootRowCallbacks[#lootRowCallbacks + 1] = { fn = fn, owner = owner }
+	end,
+}
+
+function wow.LootRow(slot, text)
+	local row = wow.Frame()
+	row.Text = text
+	function row:GetSlotIndex() return slot end
+	return row
+end
+
+function wow.InitLootRow(row)
+	for _, cb in ipairs(lootRowCallbacks) do
+		cb.fn(cb.owner, row, {})
+	end
+end
+
+return wow

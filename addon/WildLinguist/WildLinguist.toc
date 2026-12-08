@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: WildLinguist
+## Title-zhCN: WildLinguist 中英对照
+## Notes: Shows official English names next to Chinese ones and sends item/spell links in English. For the Simplified Chinese client on English-speaking realms.
+## Notes-zhCN: 在简体中文客户端里显示物品、法术的官方英文名，发出的链接自动换成英文。/wl 查中英对照。
+## Version: 0.1.0
+## Author: WildLinguist contributors
+## SavedVariables: WildLinguistDB
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+
+Data\Meta.lua
+Data\Items.lua
+Data\Spells.lua
+Data\Zones.lua
+
+Core.lua
+Names.lua
+ChatLinks.lua
+Tooltip.lua
+Loot.lua
+Lookup.lua

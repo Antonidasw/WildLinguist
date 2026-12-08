@@ -1,0 +1,44 @@
+# WildLinguist
+
+给在美服玩《魔兽世界：无限》（WoW: Forever）的中文玩家用的插件。客户端用简体中文，插件补上官方英文名，这样就能跟英文玩家说同一个名字。
+
+现在是 v0.1，只有插件部分，不用 AI，也不用配 API key。后面要做的伴侣程序（聊天翻译、回复助手）见 [docs/research.md](docs/research.md)。
+
+## 功能
+
+- **鼠标提示**：物品和法术的中文名下面，多一行浅蓝色的英文名。
+- **拾取窗口、需求/贪婪掷骰框**：中文名下面直接显示英文名，不用悬停。
+- **发出的链接自动换成英文**：Shift+点击物品或法术发到聊天里，队友看到的是英文名（比如 [Thunderfury, Blessed Blade of the Windseeker]），不是一串他们看不懂的中文。
+- **聊天里的链接补另一种语言**：英文链接后面加灰色的中文名，中文链接（比如拾取消息）后面加英文名。副本里的聊天暴雪不让插件读，这一项在副本里不起作用。
+- **`/wl` 中英互查**：`/wl 炉石` 查英文，`/wl hearthstone` 查中文，覆盖物品、法术、地区和副本。点结果里的英文名，会填进聊天框；Shift+点放物品链接。
+
+名字全部来自游戏自己的数据表（简中和英文两套），不是机器翻译。
+
+## 安装
+
+1. 把 `addon/WildLinguist` 整个文件夹复制到无限的插件目录：
+   - Mac：`/Applications/World of Warcraft/_forever_/Interface/AddOns/`
+   - Windows：`World of Warcraft\_forever_\Interface\AddOns\`
+
+   找不到的话，在战网里选《魔兽世界：无限》，点齿轮 →「在访达中显示」（Windows 是「在资源管理器中显示」）。
+   复制完应该是 `AddOns/WildLinguist/WildLinguist.toc`，不要多套一层文件夹。
+2. 完全退出游戏再进（新装的插件 `/reload` 不一定认）。
+3. 在角色选择界面左下角的「插件」里确认 WildLinguist 已勾选。如果显示「过期」，勾选「加载过期插件」。
+
+## 命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `/wl` | 帮助和各项开关的状态 |
+| `/wl 雷霆之怒` | 查英文名（输入英文就查中文） |
+| `/wl opt` | 看开关 |
+| `/wl opt outgoing off` | 关掉一项：`tooltip` 鼠标提示、`loot` 拾取和掷骰框、`outgoing` 发出的链接、`incoming` 聊天链接补名 |
+
+## 安全
+
+插件只用暴雪提供给插件的正常接口：改鼠标提示用 TooltipDataProcessor，改发出的文字用聊天框发送前给插件留的事件 `ChatFrame.OnEditBoxPreSendText`，拾取窗口和掷骰框只是在暴雪的框上加一行字。不读写游戏内存，不自动发消息，不替你点任何按钮。
+
+## 开发
+
+- 数据：`python3 tools/build_data.py` 从 [wago.tools](https://wago.tools) 下载无限最新版本的游戏数据表，重新生成 `addon/WildLinguist/Data/*.lua`。游戏更新后跑一次再提交。
+- 测试：`lua5.1 tests/run.lua`。测试用 `tests/wow_stubs.lua` 模拟游戏接口，载入真实数据跑。
