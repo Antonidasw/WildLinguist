@@ -154,11 +154,14 @@ Test("a Chinese link in chat gets the English name after it", function()
 	Eq(ns.AnnotateIncoming(message), "你获得了物品：" .. ItemLink(2589, "亚麻布") .. "|cff9d9d9d(Linen Cloth)|r" .. "x2。")
 end)
 
-Test("messages without known links are returned as they are", function()
-	local plain = "lf tank for deadmines"
+Test("messages without known links or slang are returned as they are", function()
+	local plain = "anyone want to go there tonight"
 	Eq(ns.AnnotateIncoming(plain), plain, "plain")
 	local unknown = ItemLink(99999999, "Mystery")
 	Eq(ns.AnnotateIncoming(unknown), unknown, "unknown")
+	ns.db.slang = false
+	Eq(ns.AnnotateIncoming("LFM UBRS"), "LFM UBRS", "slang switched off")
+	ns.db.slang = true
 end)
 
 Test("the chat filter returns the annotated message with the other arguments", function()
@@ -174,6 +177,61 @@ Test("the chat filter returns the annotated message with the other arguments", f
 	ns.db.incoming = false
 	Eq(select(2, filter({}, "CHAT_MSG_PARTY", message, "Bob")), nil, "switched off")
 	ns.db.incoming = true
+end)
+
+-- Slang ---------------------------------------------------------------------
+
+local function Note(text)
+	return "|cff9d9d9d(" .. text .. ")|r"
+end
+
+Test("the glossary file and the addon's slang data agree", function()
+	local ok = os.execute("python3 tools/build_glossary.py --check > /dev/null")
+	Eq(ok == 0 or ok == true, true, "run python3 tools/build_glossary.py")
+end)
+
+Test("slang words get their Chinese meaning after them", function()
+	Eq(ns.AnnotateIncoming("LF2M UBRS need heals, pst"),
+		"LF2M" .. Note("缺2人") .. " UBRS" .. Note("黑上") .. " need heals" .. Note("治疗") .. ", pst" .. Note("私聊我"))
+end)
+
+Test("slang matching ignores case, except for words marked exact", function()
+	Eq(ns.AnnotateIncoming("wts ony bag"), "wts" .. Note("出售") .. " ony" .. Note("黑龙") .. " bag")
+	Eq(ns.AnnotateIncoming("meet at IF"), "meet at IF" .. Note("铁炉堡"), "IF is Ironforge")
+	Eq(ns.AnnotateIncoming("what if we wait"), "what if we wait", "if is just if")
+	Eq(ns.AnnotateIncoming("ah ok"), "ah ok", "ah is not the auction house")
+end)
+
+Test("a slang word is explained once per message", function()
+	Eq(ns.AnnotateIncoming("ty ty ty"), "ty" .. Note("谢谢") .. " ty ty")
+end)
+
+Test("slang inside links, colours and words is left alone", function()
+	local link = ItemLink(19019, "Thunderfury, Blessed Blade of the Windseeker")
+	local out = ns.AnnotateIncoming("WTS " .. link)
+	Eq(out, "WTS" .. Note("出售") .. " " .. link .. Note("雷霆之怒，逐风者的祝福之剑"), "link and slang")
+	Eq(ns.AnnotateIncoming("|cffff0000inc|r"), "|cffff0000inc" .. Note("来了") .. "|r", "inside a colour")
+	Eq(ns.AnnotateIncoming("ubrsrun lfmore"), "ubrsrun lfmore", "parts of words")
+end)
+
+Test("slang next to Chinese text is found", function()
+	Eq(ns.AnnotateIncoming("UBRS来个T"), "UBRS" .. Note("黑上") .. "来个T")
+end)
+
+Test("/wl finds slang both ways and a click puts the abbreviation in chat", function()
+	local results = ns.Search("黑上")
+	Eq(results[1].kind, "slang", "kind")
+	Eq(results[1].en, "UBRS", "english")
+	results = ns.Search("ubrs")
+	Eq(results[1].zh, "黑上", "chinese")
+	Eq(ns.Search("出售")[1].en, "WTS", "reply help")
+	Eq(ns.Search("lf1m")[1].zh, "缺1人", "numbered form")
+	SlashCmdList.WILDLINGUIST("黑上")
+	Has(wow.printed[2], "黑话  黑上 / ", "line")
+	Has(wow.printed[2], "Upper Blackrock Spire", "full name")
+	local id = results[1].id
+	wow.TriggerEvent("SetItemRef", "addon:WildLinguist:slang:" .. id, "[UBRS]", "LeftButton")
+	Eq(wow.chatInserted[1], "UBRS", "inserted")
 end)
 
 -- Tooltips ------------------------------------------------------------------
@@ -255,8 +313,10 @@ end)
 
 Test("English search ignores case and finds zones", function()
 	local results = ns.Search("stranglethorn vale")
-	Eq(results[1].kind, "zone", "kind")
-	Eq(results[1].zh, "荆棘谷", "chinese")
+	Eq(results[1].kind, "slang", "the abbreviation first")
+	Eq(results[1].en, "STV", "abbreviation")
+	Eq(results[2].kind, "zone", "then the zone")
+	Eq(results[2].zh, "荆棘谷", "chinese")
 end)
 
 Test("identical spell names are listed once", function()
@@ -285,6 +345,10 @@ Test("shift-click puts the game's item link in chat", function()
 end)
 
 Test("/wl opt switches settings", function()
+	SlashCmdList.WILDLINGUIST("opt slang off")
+	Eq(ns.db.slang, false, "slang off")
+	SlashCmdList.WILDLINGUIST("opt slang on")
+	Eq(ns.db.slang, true, "slang on")
 	SlashCmdList.WILDLINGUIST("opt loot off")
 	Eq(ns.db.loot, false, "off")
 	SlashCmdList.WILDLINGUIST("opt loot")

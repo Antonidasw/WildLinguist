@@ -2,7 +2,7 @@
 
 给在美服玩《魔兽世界：无限》（WoW: Forever）的中文玩家用的插件。客户端用简体中文，插件补上官方英文名，这样就能跟英文玩家说同一个名字。
 
-现在是 v0.1，只有插件部分，不用 AI，也不用配 API key。后面要做的伴侣程序（聊天翻译、回复助手）见 [docs/research.md](docs/research.md)。
+现在是 v0.2，只有插件部分，不用 AI，也不用配 API key。后面要做的伴侣程序（聊天翻译、回复助手）见 [docs/research.md](docs/research.md)。
 
 ## 功能
 
@@ -10,7 +10,8 @@
 - **拾取窗口、需求/贪婪掷骰框**：中文名下面直接显示英文名，不用悬停。
 - **发出的链接自动换成英文**：Shift+点击物品或法术发到聊天里，队友看到的是英文名（比如 [Thunderfury, Blessed Blade of the Windseeker]），不是一串他们看不懂的中文。
 - **聊天里的链接补另一种语言**：英文链接后面加灰色的中文名，中文链接（比如拾取消息）后面加英文名。副本里的聊天暴雪不让插件读，这一项在副本里不起作用。
-- **`/wl` 中英互查**：`/wl 炉石` 查英文，`/wl hearthstone` 查中文，覆盖物品、法术、地区和副本。点结果里的英文名，会填进聊天框；Shift+点放物品链接。
+- **黑话、缩写加中文**：聊天里的 `LF1M UBRS need heals, pst` 会显示成 `LF1M(缺1人) UBRS(黑上) need heals(治疗), pst(私聊我)`。词典有两百多条，覆盖副本、团本、主城、组队、拾取分配、买卖、职业天赋、战斗和聊天缩写。和链接补名一样，副本里不起作用。
+- **`/wl` 中英互查**：`/wl 炉石` 查英文，`/wl hearthstone` 查中文，覆盖黑话、物品、法术、地区和副本。`/wl 黑上` 能查到 UBRS，`/wl 出售` 能查到 WTS，回话时不会拼就查。点结果里的英文，会填进聊天框；Shift+点放物品链接。
 
 名字全部来自游戏自己的数据表（简中和英文两套），不是机器翻译。
 
@@ -31,17 +32,23 @@
 | --- | --- |
 | `/wl` | 帮助和各项开关的状态 |
 | `/wl 雷霆之怒` | 查英文名（输入英文就查中文） |
+| `/wl ubrs`、`/wl 黑上` | 查黑话缩写 |
 | `/wl opt` | 看开关 |
-| `/wl opt outgoing off` | 关掉一项：`tooltip` 鼠标提示、`loot` 拾取和掷骰框、`outgoing` 发出的链接、`incoming` 聊天链接补名 |
+| `/wl opt outgoing off` | 关掉一项：`tooltip` 鼠标提示、`loot` 拾取和掷骰框、`outgoing` 发出的链接、`incoming` 聊天链接补名、`slang` 黑话加中文 |
 
 ## 安全
 
 插件只用暴雪提供给插件的正常接口：改鼠标提示用 TooltipDataProcessor，改发出的文字用聊天框发送前给插件留的事件 `ChatFrame.OnEditBoxPreSendText`，拾取窗口和掷骰框只是在暴雪的框上加一行字。不读写游戏内存，不自动发消息，不替你点任何按钮。
 
+## 补充黑话词典
+
+词典在 [glossary/slang.txt](glossary/slang.txt)，一行一条，文件开头写了格式。漏了词、解释不对，直接改这个文件，然后运行 `python3 tools/build_glossary.py` 重新生成插件数据，一起提交。
+
 ## 开发
 
 - 数据：`python3 tools/build_data.py` 从 [wago.tools](https://wago.tools) 下载无限最新版本的游戏数据表，重新生成 `addon/WildLinguist/Data/*.lua`。游戏更新后跑一次再提交。
-- 测试：`lua5.1 tests/run.lua`。测试用 `tests/wow_stubs.lua` 模拟游戏接口，载入真实数据跑。
+- 黑话：`python3 tools/build_glossary.py` 把 `glossary/slang.txt` 生成 `addon/WildLinguist/Data/Slang.lua`。
+- 测试：`lua5.1 tests/run.lua`。测试用 `tests/wow_stubs.lua` 模拟游戏接口，载入真实数据跑，也会检查黑话数据是不是最新的。
 
 ## 许可证
 

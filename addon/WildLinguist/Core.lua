@@ -9,6 +9,7 @@ ns.defaults = {
 	loot = true,      -- English names on the loot window and the need/greed frames
 	outgoing = true,  -- item and spell links you send are switched to English
 	incoming = true,  -- links in chat get the other language's name after them
+	slang = true,     -- slang and abbreviations in chat get their meaning in Chinese
 }
 
 -- Until the saved settings are loaded, the defaults apply.

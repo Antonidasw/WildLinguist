@@ -1,14 +1,15 @@
 -- /wl: look up names in both directions, Chinese -> English and English ->
--- Chinese, over items, spells and zones. Click an English name in the result
--- to put it in the chat box; shift-click an item or spell to put its link.
+-- Chinese, over slang, items, spells and zones. Click an English name in the
+-- result to put it in the chat box; shift-click an item or spell to put its
+-- link.
 local addonName, ns = ...
 
 local data = ns.data or {}
 local Split = ns.Split
 
 local MAX_SHOWN = 12
-local KIND_ORDER = { item = 1, spell = 2, zone = 3 }
-local KIND_LABEL = { item = "物品", spell = "法术", zone = "地区" }
+local KIND_ORDER = { slang = 0, item = 1, spell = 2, zone = 3 }
+local KIND_LABEL = { slang = "黑话", item = "物品", spell = "法术", zone = "地区" }
 
 -- Returns every match, best first: exact names, then names that start with
 -- the query, then names that contain it; shorter names first. A query with
@@ -65,6 +66,26 @@ function ns.Search(query)
 		Consider("zone", index, entry)
 	end
 
+	-- Slang: the best of its names decides its place.
+	for index, entry in ipairs(data.slang or {}) do
+		local best
+		for _, name in ipairs(english and entry.searchEnglish or entry.searchChinese or {}) do
+			local at = name:find(needle, 1, true)
+			if at then
+				local rank = (name == needle and 0) or (at == 1 and 1) or 2
+				if not best or rank < best.rank or (rank == best.rank and #name < best.length) then
+					best = { rank = rank, length = #name }
+				end
+			end
+		end
+		if best then
+			results[#results + 1] = {
+				kind = "slang", id = index, rank = best.rank, length = best.length,
+				en = ns.SlangDisplay(entry.en[1]), zh = (entry.zh:gsub("#", "1")), full = entry.full,
+			}
+		end
+	end
+
 	table.sort(results, function(a, b)
 		if a.rank ~= b.rank then
 			return a.rank < b.rank
@@ -86,7 +107,11 @@ local function ResultLink(result)
 end
 
 function ns.FormatResult(result)
-	return ("%s  %s / %s"):format(KIND_LABEL[result.kind] or result.kind, result.zh, ResultLink(result))
+	local line = ("%s  %s / %s"):format(KIND_LABEL[result.kind] or result.kind, result.zh, ResultLink(result))
+	if result.full and result.full ~= "" and result.full:lower() ~= result.en:lower() then
+		line = line .. " " .. ns.NOTE_CODE .. result.full .. "|r"
+	end
+	return line
 end
 
 function ns.PrintSearch(query)
@@ -138,17 +163,19 @@ local function OnLinkClicked(_, link)
 	if not kind or not id then
 		return
 	end
-	local entry
-	if kind == "zone" then
-		entry = data.zone and data.zone[id]
+	local en
+	if kind == "slang" then
+		local entry = data.slang and data.slang[id]
+		en = entry and ns.SlangDisplay(entry.en[1])
+	elseif kind == "zone" then
+		en = Split(data.zone and data.zone[id])
 	elseif data[kind] then
-		entry = data[kind][id]
+		en = Split(data[kind][id])
 	end
-	local en = Split(entry)
 	if not en then
 		return
 	end
-	if IsShiftKeyDown and IsShiftKeyDown() and kind ~= "zone" then
+	if IsShiftKeyDown and IsShiftKeyDown() and (kind == "item" or kind == "spell") then
 		local gameLink = GameLink(kind, id)
 		if gameLink then
 			InsertIntoChat(gameLink)
@@ -168,6 +195,7 @@ local OPTIONS = {
 	{ key = "loot", label = "拾取窗口、Roll 点框显示英文名" },
 	{ key = "outgoing", label = "发出的物品/法术链接换成英文" },
 	{ key = "incoming", label = "聊天里的链接后面加另一种语言" },
+	{ key = "slang", label = "聊天里的黑话、缩写后面加中文" },
 }
 
 local function OptionsStatus()
@@ -197,6 +225,7 @@ end
 local function Help()
 	ns.Print(("中英对照，数据来自游戏版本 %s。用法："):format(data.build or "?"))
 	ns.Print("  /wl 雷霆之怒   查英文名（也可以输入英文查中文）")
+	ns.Print("  /wl ubrs、/wl 黑上   查黑话缩写")
 	ns.Print("  /wl opt        查看开关；/wl opt loot off 关掉一项")
 	OptionsStatus()
 end

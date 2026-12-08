@@ -1,0 +1,270 @@
+# WildLinguist 黑话词典 / slang glossary (WoW: Forever, level 60 Azeroth)
+#
+# 每行一条，五栏用 | 分开 / one entry per line, five columns separated by |:
+#   英文写法 | 聊天里显示的中文 | 其他中文说法 | 英文全称 | 类别
+#   English forms | Chinese shown in chat | other Chinese forms | English in full | type
+#
+# 英文写法 / English forms: comma-separated. Matched as whole words, ignoring case.
+#   =AH   只在大小写完全一致时才算（AH 是拍卖行，ah 只是语气词）
+#         matches only in exactly this case.
+#   #     代表数字：LF#M 能对上 LF1M、LF2M……，数字会填进中文里的 #
+#         stands for a number, which fills the # in the Chinese.
+# 聊天里显示的中文 / Chinese shown: short, in the words Chinese-realm players use.
+#   一个缩写有几种意思时用 / 分开 / several meanings are separated by /.
+# 其他中文说法 / other Chinese forms: comma-separated, only used by /wl lookups.
+# 类别 / type: dungeon raid zone pvp group loot trade class combat chat
+#
+# 改完运行 python3 tools/build_glossary.py 重新生成插件数据。
+# After editing, run python3 tools/build_glossary.py to regenerate the addon data.
+
+# 地下城 / dungeons
+RFC | 怒焰 | 怒焰裂谷 | Ragefire Chasm | dungeon
+WC | 哀嚎 | 哀嚎洞穴 | Wailing Caverns | dungeon
+DM | 死矿/厄运 | 死亡矿井,厄运之槌 | Deadmines / Dire Maul | dungeon
+VC, deadmines | 死矿 | 死亡矿井,范克里夫 | The Deadmines (VanCleef) | dungeon
+SFK | 影牙 | 影牙城堡 | Shadowfang Keep | dungeon
+BFD | 黑暗深渊 |  | Blackfathom Deeps | dungeon
+stocks, stockade | 监狱 | 暴风城监狱 | The Stockade | dungeon
+gnomer | 诺莫瑞根 | 矮人区 | Gnomeregan | dungeon
+RFK | 剃刀沼泽 |  | Razorfen Kraul | dungeon
+SM | 血色 | 血色修道院 | Scarlet Monastery | dungeon
+GY | 墓地 | 血色墓地 | Graveyard | dungeon
+lib | 图书馆 | 血色图书馆 | Library (Scarlet Monastery) | dungeon
+arm, armory | 武器库 | 血色武器库 | Armory (Scarlet Monastery) | dungeon
+cath | 大教堂 | 血色大教堂 | Cathedral (Scarlet Monastery) | dungeon
+RFD | 剃刀高地 |  | Razorfen Downs | dungeon
+ulda, uld | 奥达曼 |  | Uldaman | dungeon
+ZF | 祖尔法拉克 | 祖尔 | Zul'Farrak | dungeon
+mara | 玛拉顿 |  | Maraudon | dungeon
+ST | 神庙/荆棘谷 | 沉没的神庙,阿塔哈卡神庙 | Sunken Temple / Stranglethorn Vale | dungeon
+BRD | 黑石深渊 |  | Blackrock Depths | dungeon
+BRS | 黑石塔 |  | Blackrock Spire | dungeon
+LBRS | 黑下 | 黑石塔下层 | Lower Blackrock Spire | dungeon
+UBRS | 黑上 | 黑石塔上层 | Upper Blackrock Spire | dungeon
+DME | 厄运东 | 厄运之槌东 | Dire Maul East | dungeon
+DMW | 厄运西 | 厄运之槌西 | Dire Maul West | dungeon
+DMN | 厄运北 | 厄运之槌北 | Dire Maul North | dungeon
+DMT, trib, tribute | 厄运北贡品 | 贡品 | Dire Maul tribute run | dungeon
+strat | 斯坦索姆 | 斯坦 | Stratholme | dungeon
+baron | 男爵（斯坦索姆） | 男爵速刷 | Baron Rivendare (Stratholme) | dungeon
+scholo, scholomance | 通灵学院 | 通灵 | Scholomance | dungeon
+
+# 团队副本 / raids
+MC | 熔火之心 |  | Molten Core | raid
+ony | 黑龙 | 奥妮克希亚,奥妮克希亚的巢穴 | Onyxia's Lair | raid
+BWL | 黑翼 | 黑翼之巢 | Blackwing Lair | raid
+ZG | 祖格 | 祖尔格拉布 | Zul'Gurub | raid
+AQ | 安其拉 |  | Ahn'Qiraj | raid
+AQ20 | 安其拉废墟 | 废墟,小安其拉 | Ruins of Ahn'Qiraj | raid
+AQ40, TAQ | 安其拉神殿 | TAQ,大安其拉 | Temple of Ahn'Qiraj | raid
+naxx | NAXX | 纳克萨玛斯 | Naxxramas | raid
+
+# 城市和地区 / cities and zones
+SW | 暴风城 |  | Stormwind | zone
+=IF | 铁炉堡 |  | Ironforge | zone
+org, orgri | 奥格瑞玛 | 奥格 | Orgrimmar | zone
+UC | 幽暗城 |  | Undercity | zone
+TB | 雷霆崖 |  | Thunder Bluff | zone
+darn | 达纳苏斯/该死 |  | Darnassus / darn (mild curse) | zone
+XR | 十字路口 |  | The Crossroads | zone
+=BB | 藏宝海湾 |  | Booty Bay | zone
+gadget | 加基森 |  | Gadgetzan | zone
+STV | 荆棘谷 |  | Stranglethorn Vale | zone
+EPL | 东瘟疫 | 东瘟疫之地 | Eastern Plaguelands | zone
+WPL | 西瘟疫 | 西瘟疫之地 | Western Plaguelands | zone
+BRM | 黑石山 |  | Blackrock Mountain | zone
+TM | 塔伦米尔 |  | Tarren Mill | zone
+goro, ungoro | 安戈洛 | 安戈洛环形山 | Un'Goro Crater | zone
+FP | 飞行点 |  | Flight path | zone
+DMF | 暗月马戏团 |  | Darkmoon Faire | zone
+
+# PvP
+BG, BGs | 战场 |  | Battleground | pvp
+AV | 奥山 | 奥特兰克山谷 | Alterac Valley | pvp
+WSG | 战歌 | 战歌峡谷 | Warsong Gulch | pvp
+AB | 阿拉希 | 阿拉希盆地 | Arathi Basin | pvp
+gank, ganks, ganked, ganking | 偷袭/虐菜 |  | Gank | pvp
+camp, camped, camping | 蹲守/守尸 |  | Camping | pvp
+HK, HKs | 荣誉击杀 |  | Honorable kill | pvp
+DK, DKs | 不名誉击杀 |  | Dishonorable kill | pvp
+
+# 组队 / groups
+LFG | 求组 |  | Looking for group | group
+LFM | 缺人 |  | Looking for more | group
+LF#M | 缺#人 |  | Looking for # more | group
+LF | 找 |  | Looking for | group
+pug, pugs | 野队 |  | Pick-up group | group
+premade | 固定队 | 预组 | Premade group | group
+inv | 组我/邀请 | 邀请 | Invite | group
+pst | 私聊我 | 密我 | Please send tell | group
+PM | 私聊 | 密 | Private message | group
+summ, sum, summon, summons | 召唤/拉人 | 拉人 | Summon | group
+port, ports, portal | 传送门 | 开门 | Portal | group
+carry, carries, carried | 带 | 带刷 | Carry | group
+boost, boosts, boosting | 带刷 |  | Boost | group
+att, attune, attunement | 进门任务 | 钥匙任务 | Attunement | group
+FC | 全通 | 通关 | Full clear | group
+lockout | 副本CD |  | Raid lockout | group
+reset, resets | 重置副本 |  | Instance reset | group
+
+# 拾取和分配 / loot
+GDKP | 金团 |  | Gold DKP run | loot
+DKP | DKP |  | Dragon kill points | loot
+SR | 软预定/暗抗 | 软预定 | Soft reserve / Shadow resistance | loot
+=HR | 硬预定 |  | Hard reserve | loot
+MS | 主天赋/致死打击 | 主天赋优先 | Main spec / Mortal Strike | loot
+OS | 副天赋 |  | Off spec | loot
+ML | 队长分配 | 拾取分配 | Master looter | loot
+LC | 分配委员会 |  | Loot council | loot
+FFA | 自由拾取 |  | Free for all | loot
+reserve, reserved | 预定 |  | Reserve | loot
+ninja, ninjas, ninjaed, ninjaing | 黑装备 | 黑人 | Ninja looting | loot
+BoE, BoEs | 装备后绑定 |  | Bind on equip | loot
+BoP | 拾取后绑定 |  | Bind on pickup | loot
+BiS | 毕业装 | 毕业 | Best in slot | loot
+prebis | 毕业前过渡装 |  | Pre-raid best in slot | loot
+ilvl | 装等 |  | Item level | loot
+
+# 买卖和专业 / trade and professions
+WTS | 出售 | 卖 | Want to sell | trade
+WTB | 收购 | 买 | Want to buy | trade
+WTT | 交换 | 换 | Want to trade | trade
+LFW | 接活 | 找活 | Looking for work | trade
+=AH | 拍卖行 |  | Auction House | trade
+COD | 付款取信 | 货到付款 | Cash on delivery | trade
+mats | 材料 |  | Materials | trade
+tip, tips | 小费 |  | Tip | trade
+ea | 每个 |  | Each | trade
+obo | 可议价 |  | Or best offer | trade
+neg | 可议价 |  | Negotiable | trade
+ench, enchant | 附魔 |  | Enchant / enchanter | trade
+alch | 炼金 |  | Alchemy | trade
+LW | 制皮 |  | Leatherworking | trade
+engi, engy | 工程 |  | Engineering | trade
+herb, herbs | 草药 |  | Herbs | trade
+pot, pots | 药水 |  | Potion | trade
+flask, flasks | 合剂 |  | Flask | trade
+
+# 职业、天赋和分工 / classes, specs and roles
+pala, pally, paly | 圣骑士 | 骑士 | Paladin | class
+lock, locks | 术士 |  | Warlock | class
+warr, warri | 战士 |  | Warrior | class
+sham, shammy | 萨满 |  | Shaman | class
+dru | 德鲁伊 | 小德 | Druid | class
+rog | 盗贼 | 贼 | Rogue | class
+boomkin, boomy, moonkin | 鸟德 | 枭兽 | Moonkin (Balance druid) | class
+feral | 野德 | 猫德,熊德 | Feral druid | class
+resto | 恢复 | 奶德,奶萨 | Restoration | class
+disc | 戒律 |  | Discipline priest | class
+spriest | 暗牧 |  | Shadow priest | class
+prot | 防护 | 防骑,防战 | Protection | class
+ret | 惩戒骑 | 惩戒 | Retribution paladin | class
+fury | 狂暴战 |  | Fury warrior | class
+arms | 武器战 |  | Arms warrior | class
+ele | 元素萨 |  | Elemental shaman | class
+enh, enhance | 增强萨 |  | Enhancement shaman | class
+BM | 兽王猎 | 兽王 | Beast Mastery hunter | class
+SV | 生存猎 |  | Survival hunter | class
+aff, affli | 痛苦术 |  | Affliction warlock | class
+demo | 恶魔术 |  | Demonology warlock | class
+destro | 毁灭术 |  | Destruction warlock | class
+spec, specs | 天赋 |  | Specialization | class
+respec | 洗天赋 |  | Respec | class
+heal, heals, healer, healers | 治疗 | 奶 | Healer | class
+deeps | 输出 | DPS | Damage dealer | class
+MT | 主坦 |  | Main tank | class
+OT | 副坦 |  | Off tank | class
+melee | 近战 |  | Melee | class
+caster, casters | 法系 |  | Caster | class
+ranged | 远程 |  | Ranged | class
+
+# 战斗 / combat
+pull, pulls, pulled, pulling | 拉怪 |  | Pull | combat
+wipe, wipes, wiped | 团灭 | 灭了 | Wipe | combat
+inc | 来了 | 怪来了 | Incoming | combat
+adds | 小怪增援 |  | Adds | combat
+pat, pats, patrol | 巡逻怪 |  | Patrol | combat
+trash | 小怪 |  | Trash mobs | combat
+mob, mobs | 怪 |  | Mob | combat
+aggro | 仇恨 | OT | Aggro | combat
+threat | 仇恨 |  | Threat | combat
+taunt | 嘲讽 |  | Taunt | combat
+CC | 控制 |  | Crowd control | combat
+sheep, poly | 变羊 |  | Polymorph | combat
+sap | 闷棍 |  | Sap | combat
+shackle | 束缚亡灵 |  | Shackle Undead | combat
+banish | 放逐 |  | Banish | combat
+trap | 陷阱 |  | Trap | combat
+fear | 恐惧 |  | Fear | combat
+kite, kiting | 放风筝 |  | Kite | combat
+LoS | 卡视角 |  | Line of sight | combat
+AoE | 群攻 | AOE | Area of effect | combat
+dot, dots | 持续伤害 |  | Damage over time | combat
+=HoT, =HOT, =HoTs, =HOTs, hots | 持续治疗 |  | Heal over time | combat
+oom | 没蓝了 |  | Out of mana | combat
+drink, drinking | 喝水 |  | Drinking | combat
+rez, rezz, res, ress | 复活 |  | Resurrect | combat
+brez, BR | 战复 |  | Battle resurrection | combat
+SS | 灵魂石/南海镇 |  | Soulstone / Southshore | combat
+WB, WBs | 世界buff/欢迎回来 |  | World buffs / welcome back | combat
+rend | 酋长的祝福 |  | Warchief's Blessing (Rend buff) | combat
+songflower | 风歌夜曲 |  | Songflower Serenade | combat
+proc, procs | 触发 |  | Proc | combat
+crit, crits | 暴击 |  | Critical strike | combat
+OOC | 脱战 |  | Out of combat | combat
+CD, CDs | 冷却/副本CD |  | Cooldown / raid lockout | combat
+spawn, respawn | 刷新 |  | (Re)spawn | combat
+
+# 聊天缩写 / chat shorthand
+rdy | 准备好了 |  | Ready | chat
+gtg | 准备好了/得走了 |  | Good to go / got to go | chat
+omw | 在路上 |  | On my way | chat
+brb | 马上回来 |  | Be right back | chat
+afk | 暂离 |  | Away from keyboard | chat
+bbl | 晚点回来 |  | Be back later | chat
+bio | 上厕所 |  | Bio break | chat
+DC, DCed | 掉线 |  | Disconnected | chat
+ty, tyty, tyvm | 谢谢 |  | Thank you | chat
+thx, thnx, tx | 谢谢 |  | Thanks | chat
+np | 不客气 |  | No problem | chat
+yw | 不客气 |  | You're welcome | chat
+gz, grats, gratz, congrats | 恭喜 |  | Congratulations | chat
+gg | 打得好/结束了 |  | Good game | chat
+gl | 祝好运 |  | Good luck | chat
+hf | 玩得开心 |  | Have fun | chat
+gj | 干得好 |  | Good job | chat
+wp | 打得好 |  | Well played | chat
+lol | 笑死 |  | Laughing out loud | chat
+lmao, lmfao, rofl | 笑死 |  | Laughing | chat
+idk | 不知道 |  | I don't know | chat
+idc | 无所谓 |  | I don't care | chat
+imo, imho | 我觉得 |  | In my opinion | chat
+tbh | 说实话 |  | To be honest | chat
+ngl | 说真的 |  | Not gonna lie | chat
+nvm | 算了 |  | Never mind | chat
+nm | 没事/算了 |  | Never mind / not much | chat
+pls, plz, plox | 请 |  | Please | chat
+ppl | 人 |  | People | chat
+sry, srry | 抱歉 |  | Sorry | chat
+btw | 顺便说 |  | By the way | chat
+ofc | 当然 |  | Of course | chat
+atm | 现在 |  | At the moment | chat
+rn | 现在 |  | Right now | chat
+irl | 现实中 |  | In real life | chat
+gn | 晚安 |  | Good night | chat
+wtf | 搞什么 |  | What the f*** | chat
+omg | 天哪 |  | Oh my god | chat
+fyi | 告诉你一下 |  | For your information | chat
+eta | 还要多久 |  | Estimated time of arrival | chat
+asap | 尽快 |  | As soon as possible | chat
+afaik | 据我所知 |  | As far as I know | chat
+ttyl | 回头聊 |  | Talk to you later | chat
+lmk | 告诉我 |  | Let me know | chat
+ikr | 就是说啊 |  | I know, right | chat
+jk | 开玩笑的 |  | Just kidding | chat
+smh | 无语 |  | Shaking my head | chat
+ur | 你的/你是 |  | Your / you're | chat
+xp, exp | 经验 |  | Experience | chat
+lvl, lvls | 等级 |  | Level | chat
+ding | 升级了 |  | Level up | chat
+noob, noobs, nub, newb | 菜鸟 |  | Newbie | chat

@@ -5,6 +5,7 @@
 --    to the official English name.
 --  * Incoming: after each link in chat, the name in the other language is
 --    added in grey: Chinese after an English link, English after a Chinese one.
+--    Slang words get their Chinese meaning the same way (see Slang.lua).
 local _, ns = ...
 
 -- |H<kind>:<id><more link data>|h[<text>]|h
@@ -42,34 +43,97 @@ function ns.ConvertOutgoing(text)
 	return converted
 end
 
--- Returns the message with the other language's name after each link it
--- knows.
-function ns.AnnotateIncoming(message)
-	if type(message) ~= "string" or not message:find("|H", 1, true) then
-		return message
-	end
-	local parts, position, changed = {}, 1, false
-	while true do
-		local first, last, kind, id, shown = message:find("|H(%a+):(%d+)[^|]*|h%[(.-)%]|h", position)
-		if not first then
+-- Splits a chat message into pieces: plain text, and escape sequences that
+-- must be kept whole (links with their text, colours, textures, icons).
+local function Pieces(message)
+	local pieces = {}
+	local position, length = 1, #message
+	while position <= length do
+		local bar = message:find("|", position, true)
+		if not bar then
+			pieces[#pieces + 1] = { plain = true, text = message:sub(position) }
 			break
 		end
-		if message:sub(last + 1, last + 2) == "|r" then
-			last = last + 2
+		if bar > position then
+			pieces[#pieces + 1] = { plain = true, text = message:sub(position, bar - 1) }
 		end
-		parts[#parts + 1] = message:sub(position, last)
-		local other = ns.OtherLanguageName(kind, tonumber(id), shown)
-		if other and other ~= shown then
-			parts[#parts + 1] = ns.NOTE_CODE .. "(" .. other .. ")|r"
+		local code = message:sub(bar + 1, bar + 1)
+		local last
+		if code == "H" then
+			-- |H<data>|h<text>|h
+			local _, dataEnd = message:find("|h", bar + 2, true)
+			if dataEnd then
+				local _, textEnd = message:find("|h", dataEnd + 1, true)
+				last = textEnd
+			end
+		elseif code == "c" then
+			if message:sub(bar + 2, bar + 2) == "n" then
+				local _, colonAt = message:find(":", bar + 3, true)
+				last = colonAt
+			else
+				last = bar + 9
+			end
+		elseif code == "T" or code == "A" or code == "K" then
+			local _, closeAt = message:find("|" .. code:lower(), bar + 2, true)
+			last = closeAt
+		else
+			last = bar + 1 -- |r, |n, || ...
+		end
+		last = math.min(last or length, length)
+		pieces[#pieces + 1] = { link = code == "H", text = message:sub(bar, last) }
+		position = last + 1
+	end
+	return pieces
+end
+
+local function LinkNote(linkText)
+	local kind, id, shown = linkText:match("^|H(%a+):(%d+)[^|]*|h%[(.-)%]|h$")
+	if not kind then
+		return nil
+	end
+	local other = ns.OtherLanguageName(kind, tonumber(id), shown)
+	if other and other ~= shown then
+		return ns.NOTE_CODE .. "(" .. other .. ")|r"
+	end
+	return nil
+end
+
+-- Returns the message with notes added: the other language's name after each
+-- link it knows (setting "incoming"), and the Chinese after slang words
+-- (setting "slang").
+function ns.AnnotateIncoming(message)
+	if type(message) ~= "string" then
+		return message
+	end
+	local links, slang = ns.db.incoming, ns.db.slang
+	if not slang and (not links or not message:find("|H", 1, true)) then
+		return message
+	end
+	local pieces = Pieces(message)
+	local out, changed, pending, seen = {}, false, nil, {}
+	for i, piece in ipairs(pieces) do
+		local text = piece.text
+		if piece.plain and slang then
+			text = ns.AnnotateSlang(text, seen)
+		end
+		out[#out + 1] = text
+		if piece.link and links then
+			pending = LinkNote(text)
+		end
+		-- A link's note goes after the |r that closes the link's colour.
+		if pending and not (piece.link and pieces[i + 1] and pieces[i + 1].text == "|r") then
+			out[#out + 1] = pending
+			pending = nil
 			changed = true
 		end
-		position = last + 1
+		if text ~= piece.text then
+			changed = true
+		end
 	end
 	if not changed then
 		return message
 	end
-	parts[#parts + 1] = message:sub(position)
-	return table.concat(parts)
+	return table.concat(out)
 end
 
 -- Outgoing: Blizzard's chat edit box raises this event right before it reads
@@ -114,7 +178,7 @@ local CHAT_EVENTS = {
 local lastIn, lastOut
 
 local function IncomingFilter(_, _, message, ...)
-	if not ns.db.incoming or type(message) ~= "string" or not ns.IsUsable(message) then
+	if not (ns.db.incoming or ns.db.slang) or type(message) ~= "string" or not ns.IsUsable(message) then
 		return false
 	end
 	local annotated
