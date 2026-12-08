@@ -193,6 +193,11 @@ Test("the glossary file and the addon's slang data agree", function()
 	Eq(ok == 0 or ok == true, true, "run python3 tools/build_glossary.py")
 end)
 
+Test("the companion's name table matches the addon's data", function()
+	local ok = os.execute("python3 tools/build_companion_data.py --check > /dev/null")
+	Eq(ok == 0 or ok == true, true, "run python3 tools/build_companion_data.py")
+end)
+
 Test("slang words get their Chinese meaning after them", function()
 	Eq(ns.AnnotateIncoming("LF2M UBRS need heals, pst"),
 		"LF2M" .. Note("缺2人") .. " UBRS" .. Note("黑上") .. " need heals" .. Note("治疗") .. ", pst" .. Note("私聊我"))

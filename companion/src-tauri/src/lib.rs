@@ -1,0 +1,728 @@
+//! WildLinguist companion: the reply assistant (Chinese → English, copied to
+//! the clipboard) and translation of chat read off the screen. It never
+//! touches the game: no memory reading, no key presses sent, nothing written
+//! to the game's files.
+
+mod capture;
+mod chatlines;
+mod config;
+mod glossary;
+mod pipeline;
+mod prompts;
+mod providers;
+mod secrets;
+mod windows;
+
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent, Wry};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+
+use crate::capture::Capturer;
+use crate::config::{Region, Settings};
+use crate::pipeline::emit_status;
+use crate::providers::{ask_json, AiError, Ask, Endpoint, Preset, PRESETS};
+
+/// Lines of incoming chat kept for context, and for how long.
+const HISTORY_LINES: usize = 40;
+const HISTORY_AGE: Duration = Duration::from_secs(15 * 60);
+
+#[derive(Default)]
+struct Hotkeys {
+    reply: Option<Shortcut>,
+    pause: Option<Shortcut>,
+    problems: Vec<String>,
+}
+
+struct TrayItems {
+    reply: MenuItem<Wry>,
+    translate: CheckMenuItem<Wry>,
+    lock: CheckMenuItem<Wry>,
+}
+
+pub struct Shared {
+    settings: RwLock<Settings>,
+    config_dir: PathBuf,
+    pub client: reqwest::Client,
+    pub capturer: Capturer,
+    translating: AtomicBool,
+    pub wake: tokio::sync::Notify,
+    history: Mutex<VecDeque<(Instant, String)>>,
+    ai_failed: AtomicBool,
+    /// Keys read from the keychain once, so it is not asked on every request.
+    keys: Mutex<HashMap<String, Option<String>>>,
+    hotkeys: Mutex<Hotkeys>,
+    tray: Mutex<Option<TrayItems>>,
+    /// The region being framed again, if any.
+    picking: Mutex<Option<String>>,
+    /// Saves of the overlay's position wait for dragging to stop.
+    bounds_saves: AtomicU64,
+}
+
+impl Shared {
+    fn new(config_dir: PathBuf, settings: Settings) -> Shared {
+        Shared {
+            settings: RwLock::new(settings),
+            config_dir,
+            client: providers::http_client(),
+            capturer: Capturer::start(),
+            translating: AtomicBool::new(false),
+            wake: tokio::sync::Notify::new(),
+            history: Mutex::new(VecDeque::new()),
+            ai_failed: AtomicBool::new(false),
+            keys: Mutex::new(HashMap::new()),
+            hotkeys: Mutex::new(Hotkeys::default()),
+            tray: Mutex::new(None),
+            picking: Mutex::new(None),
+            bounds_saves: AtomicU64::new(0),
+        }
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.settings.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn update<T>(&self, change: impl FnOnce(&mut Settings) -> T) -> Result<T, String> {
+        let mut settings = self.settings.write().unwrap_or_else(|e| e.into_inner());
+        let result = change(&mut settings);
+        settings.normalize();
+        config::save(&self.config_dir, &settings)?;
+        Ok(result)
+    }
+
+    pub fn is_translating(&self) -> bool {
+        self.translating.load(Ordering::SeqCst)
+    }
+
+    fn api_key(&self, provider: &str) -> Option<String> {
+        let mut keys = self.keys.lock().unwrap_or_else(|e| e.into_inner());
+        keys.entry(provider.to_string()).or_insert_with(|| secrets::get(provider)).clone()
+    }
+
+    fn forget_key(&self, provider: &str) {
+        self.keys.lock().unwrap_or_else(|e| e.into_inner()).remove(provider);
+    }
+
+    pub fn endpoint(&self, settings: &Settings) -> Result<Endpoint, AiError> {
+        Endpoint::from_settings(settings, self.api_key(&settings.provider))
+    }
+
+    /// The last `count` lines of incoming chat, oldest first.
+    pub fn history(&self, count: usize) -> Vec<String> {
+        let history = self.history.lock().unwrap_or_else(|e| e.into_inner());
+        let fresh: Vec<&String> = history.iter().filter(|(at, _)| at.elapsed() < HISTORY_AGE).map(|(_, l)| l).collect();
+        fresh[fresh.len().saturating_sub(count)..].iter().map(|l| (*l).clone()).collect()
+    }
+
+    pub fn remember(&self, lines: impl Iterator<Item = String>) {
+        let mut history = self.history.lock().unwrap_or_else(|e| e.into_inner());
+        for line in lines {
+            history.push_back((Instant::now(), line));
+        }
+        while history.len() > HISTORY_LINES {
+            history.pop_front();
+        }
+    }
+
+    /// After an AI error, the first success clears the error message.
+    pub fn note_result(&self, app: &AppHandle, error: Option<&str>) {
+        match error {
+            Some(text) => {
+                self.ai_failed.store(true, Ordering::SeqCst);
+                emit_status(app, text, "error");
+            }
+            None => {
+                if self.ai_failed.swap(false, Ordering::SeqCst) {
+                    emit_status(app, "", "");
+                }
+            }
+        }
+    }
+}
+
+type State<'a> = tauri::State<'a, Arc<Shared>>;
+
+/// Everything the pages show. The API keys themselves are never in it.
+#[derive(Clone, Serialize)]
+struct StateView {
+    settings: Settings,
+    presets: &'static [Preset],
+    /// Per provider: "…abcd" if a key is saved.
+    keys: BTreeMap<&'static str, Option<String>>,
+    key_from_env: bool,
+    translating: bool,
+    capture_supported: bool,
+    permission: bool,
+    hotkey_problems: Vec<String>,
+    version: &'static str,
+    mac: bool,
+}
+
+fn state_view(shared: &Shared) -> StateView {
+    let keys = PRESETS
+        .iter()
+        .map(|p| {
+            let hint = shared.api_key(p.id).map(|key| {
+                let tail: String = key.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+                format!("…{tail}")
+            });
+            (p.id, hint)
+        })
+        .collect();
+    StateView {
+        settings: shared.settings(),
+        presets: PRESETS,
+        keys,
+        key_from_env: secrets::from_environment(),
+        translating: shared.is_translating(),
+        capture_supported: capture::supported(),
+        permission: capture::has_permission(),
+        hotkey_problems: shared.hotkeys.lock().unwrap_or_else(|e| e.into_inner()).problems.clone(),
+        version: env!("CARGO_PKG_VERSION"),
+        mac: cfg!(target_os = "macos"),
+    }
+}
+
+fn changed(app: &AppHandle, shared: &Shared) {
+    let _ = app.emit("state-changed", state_view(shared));
+}
+
+fn parse_hotkey(text: &str) -> Result<Option<Shortcut>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    text.parse::<Shortcut>()
+        .map(Some)
+        .map_err(|_| format!("看不懂快捷键「{text}」，请写成 Alt+T、Ctrl+Shift+Y 这样。"))
+}
+
+fn register_hotkeys(app: &AppHandle, shared: &Shared) {
+    let settings = shared.settings();
+    let shortcuts = app.global_shortcut();
+    let _ = shortcuts.unregister_all();
+    let mut hotkeys = Hotkeys::default();
+    for (is_reply, text) in [(true, &settings.reply_hotkey), (false, &settings.pause_hotkey)] {
+        match parse_hotkey(text) {
+            Ok(Some(shortcut)) => match shortcuts.register(shortcut) {
+                Ok(()) => {
+                    if is_reply {
+                        hotkeys.reply = Some(shortcut);
+                    } else {
+                        hotkeys.pause = Some(shortcut);
+                    }
+                }
+                Err(_) => hotkeys.problems.push(format!("快捷键 {text} 用不了，可能被别的程序（或另一个开着的伴侣程序）占用了。请换一个。")),
+            },
+            Ok(None) => {}
+            Err(problem) => hotkeys.problems.push(problem),
+        }
+    }
+    *shared.hotkeys.lock().unwrap_or_else(|e| e.into_inner()) = hotkeys;
+    update_tray(shared);
+}
+
+fn on_hotkey(app: &AppHandle, shortcut: &Shortcut) {
+    let shared = app.state::<Arc<Shared>>().inner().clone();
+    let (reply, pause) = {
+        let hotkeys = shared.hotkeys.lock().unwrap_or_else(|e| e.into_inner());
+        (hotkeys.reply.as_ref() == Some(shortcut), hotkeys.pause.as_ref() == Some(shortcut))
+    };
+    if reply {
+        windows::toggle_reply(app);
+    } else if pause {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let on = !shared.is_translating();
+            set_translating(&app, &shared, on);
+        });
+    }
+}
+
+/// Starts or stops incoming translation.
+pub fn set_translating(app: &AppHandle, shared: &Shared, on: bool) {
+    let mut on = on;
+    if on {
+        let settings = shared.settings();
+        if !settings.regions.iter().any(|r| r.enabled) {
+            emit_status(app, "还没有框选翻译区域：点菜单栏图标 →「框选翻译区域」。", "error");
+            windows::open_settings(app);
+            on = false;
+        } else if let Err(e) = windows::open_overlay(app, &settings.overlay) {
+            emit_status(app, &format!("覆盖层打不开：{e}"), "error");
+        }
+    }
+    shared.translating.store(on, Ordering::SeqCst);
+    shared.wake.notify_waiters();
+    update_tray(shared);
+    let _ = app.emit("translating-changed", on);
+    changed(app, shared);
+}
+
+fn hotkey_label(text: &str) -> String {
+    if cfg!(target_os = "macos") {
+        text.replace("Alt+", "⌥").replace("Shift+", "⇧").replace("Ctrl+", "⌃").replace("Cmd+", "⌘").replace("Super+", "⌘")
+    } else {
+        text.to_string()
+    }
+}
+
+fn update_tray(shared: &Shared) {
+    let settings = shared.settings();
+    if let Some(items) = shared.tray.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        let reply = if settings.reply_hotkey.trim().is_empty() {
+            "回复助手".to_string()
+        } else {
+            format!("回复助手（{}）", hotkey_label(&settings.reply_hotkey))
+        };
+        let _ = items.reply.set_text(reply);
+        let _ = items.translate.set_checked(shared.is_translating());
+        let _ = items.lock.set_checked(settings.overlay.locked);
+    }
+}
+
+fn build_tray(app: &AppHandle, shared: &Shared) -> tauri::Result<()> {
+    let reply = MenuItem::with_id(app, "reply", "回复助手", true, None::<&str>)?;
+    let translate = CheckMenuItem::with_id(app, "translate", "翻译聊天", true, false, None::<&str>)?;
+    let pick = MenuItem::with_id(app, "pick", "框选翻译区域…", true, None::<&str>)?;
+    let lock = CheckMenuItem::with_id(app, "lock", "锁定覆盖层（鼠标点得穿）", true, false, None::<&str>)?;
+    let close = MenuItem::with_id(app, "close_overlay", "关闭覆盖层", true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "settings", "设置…", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "退出 WildLinguist", true, None::<&str>)?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &reply,
+            &PredefinedMenuItem::separator(app)?,
+            &translate,
+            &pick,
+            &lock,
+            &close,
+            &PredefinedMenuItem::separator(app)?,
+            &settings,
+            &quit,
+        ],
+    )?;
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
+    TrayIconBuilder::with_id("main")
+        .icon_templated(icon)
+        .tooltip("WildLinguist")
+        .menu(&menu)
+        .show_menu_on_left_click(true)
+        .on_menu_event(|app, event| {
+            let shared = app.state::<Arc<Shared>>().inner().clone();
+            let app = app.clone();
+            let id = event.id().as_ref().to_string();
+            tauri::async_runtime::spawn(async move {
+                match id.as_str() {
+                    "reply" => windows::show_reply(&app),
+                    "translate" => {
+                        let on = !shared.is_translating();
+                        set_translating(&app, &shared, on);
+                    }
+                    "pick" => {
+                        *shared.picking.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                        if let Err(e) = windows::open_picker(&app, None) {
+                            emit_status(&app, &e, "error");
+                        }
+                    }
+                    "lock" => {
+                        let _ = set_overlay_locked(&app, &shared, !shared.settings().overlay.locked);
+                    }
+                    "close_overlay" => {
+                        set_translating(&app, &shared, false);
+                        windows::close_overlay(&app);
+                    }
+                    "settings" => windows::open_settings(&app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                }
+            });
+        })
+        .build(app)?;
+    *shared.tray.lock().unwrap_or_else(|e| e.into_inner()) = Some(TrayItems { reply, translate, lock });
+    update_tray(shared);
+    Ok(())
+}
+
+fn set_overlay_locked(app: &AppHandle, shared: &Shared, locked: bool) -> Result<(), String> {
+    shared.update(|s| s.overlay.locked = locked)?;
+    if let Some(window) = app.get_webview_window(windows::OVERLAY) {
+        windows::apply_overlay(&window, &shared.settings().overlay);
+    }
+    update_tray(shared);
+    changed(app, shared);
+    Ok(())
+}
+
+/// The overlay was moved or resized: remember where, once dragging stops.
+fn overlay_moved(app: &AppHandle, window: &tauri::Window) {
+    let shared = app.state::<Arc<Shared>>().inner().clone();
+    let (Ok(scale), Ok(position), Ok(size)) = (window.scale_factor(), window.outer_position(), window.inner_size()) else {
+        return;
+    };
+    {
+        let mut settings = shared.settings.write().unwrap_or_else(|e| e.into_inner());
+        settings.overlay.x = Some(position.x as f64 / scale);
+        settings.overlay.y = Some(position.y as f64 / scale);
+        settings.overlay.width = size.width as f64 / scale;
+        settings.overlay.height = size.height as f64 / scale;
+    }
+    let generation = shared.bounds_saves.fetch_add(1, Ordering::SeqCst) + 1;
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        if shared.bounds_saves.load(Ordering::SeqCst) == generation {
+            let _ = shared.update(|_| ());
+        }
+    });
+}
+
+// Commands called by the pages. -------------------------------------------
+
+#[tauri::command]
+fn get_state(shared: State<'_>) -> StateView {
+    state_view(&shared)
+}
+
+#[tauri::command]
+async fn save_settings(app: AppHandle, shared: State<'_>, settings: Settings) -> Result<StateView, String> {
+    let reply = parse_hotkey(&settings.reply_hotkey)?;
+    let pause = parse_hotkey(&settings.pause_hotkey)?;
+    if reply.is_some() && reply == pause {
+        return Err("两个快捷键不能一样。".into());
+    }
+    let hotkeys_changed = {
+        let current = shared.settings();
+        current.reply_hotkey != settings.reply_hotkey || current.pause_hotkey != settings.pause_hotkey
+    };
+    shared.update(|current| {
+        // Where the overlay is comes from the overlay itself, not the page.
+        let overlay = current.overlay.clone();
+        *current = settings;
+        current.overlay.x = overlay.x;
+        current.overlay.y = overlay.y;
+        current.overlay.width = overlay.width;
+        current.overlay.height = overlay.height;
+    })?;
+    if hotkeys_changed {
+        register_hotkeys(&app, &shared);
+    }
+    if let Some(window) = app.get_webview_window(windows::OVERLAY) {
+        windows::apply_overlay(&window, &shared.settings().overlay);
+    }
+    update_tray(&shared);
+    changed(&app, &shared);
+    Ok(state_view(&shared))
+}
+
+#[tauri::command]
+fn set_api_key(app: AppHandle, shared: State<'_>, provider: String, key: String) -> Result<StateView, String> {
+    providers::preset(&provider).ok_or("没有这个服务商")?;
+    secrets::set(&provider, &key)?;
+    shared.forget_key(&provider);
+    changed(&app, &shared);
+    Ok(state_view(&shared))
+}
+
+#[tauri::command]
+fn delete_api_key(app: AppHandle, shared: State<'_>, provider: String) -> Result<StateView, String> {
+    providers::preset(&provider).ok_or("没有这个服务商")?;
+    secrets::delete(&provider)?;
+    shared.forget_key(&provider);
+    changed(&app, &shared);
+    Ok(state_view(&shared))
+}
+
+async fn ask_reply(shared: &Shared, text: &str) -> Result<prompts::Reply, String> {
+    let settings = shared.settings();
+    let endpoint = shared.endpoint(&settings).map_err(|e| e.to_string())?;
+    let hints = glossary::hints_for_chinese(text, 30);
+    let recent = shared.history(6);
+    let user = prompts::reply_user(text, &hints, &recent);
+    let schema = prompts::reply_schema();
+    let ask = Ask { system: prompts::REPLY_SYSTEM, user: &user, schema: &schema, max_tokens: 2000 };
+    let value = ask_json(&shared.client, &endpoint, &ask).await.map_err(|e| e.to_string())?;
+    prompts::parse_reply(&value, hints).map_err(|e| format!("AI 的回答看不懂：{e}"))
+}
+
+#[tauri::command]
+async fn reply(shared: State<'_>, text: String) -> Result<prompts::Reply, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("先输入要说的话。".into());
+    }
+    if text.chars().count() > 600 {
+        return Err("太长了，一次最多 600 个字。".into());
+    }
+    ask_reply(&shared, text).await
+}
+
+#[tauri::command]
+async fn test_provider(shared: State<'_>) -> Result<String, String> {
+    let reply = ask_reply(&shared, "你好，组队吗？").await?;
+    Ok(format!("连接成功。「你好，组队吗？」→ {}", reply.normal.text))
+}
+
+/// Copies the chosen English and hands the keyboard back to the game.
+#[tauri::command]
+fn use_reply(app: AppHandle, text: String) -> Result<(), String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("没有要复制的内容。".into());
+    }
+    app.clipboard().write_text(text.to_string()).map_err(|e| format!("复制失败：{e}"))?;
+    windows::hide_reply(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn hide_reply(app: AppHandle) {
+    windows::hide_reply(&app);
+}
+
+#[tauri::command]
+async fn open_settings(app: AppHandle) {
+    windows::open_settings(&app);
+}
+
+#[tauri::command]
+async fn pick_region(app: AppHandle, shared: State<'_>, id: Option<String>) -> Result<(), String> {
+    let settings = shared.settings();
+    let region = id.as_ref().and_then(|id| settings.regions.iter().find(|r| &r.id == id));
+    *shared.picking.lock().unwrap_or_else(|e| e.into_inner()) = region.map(|r| r.id.clone());
+    windows::open_picker(&app, region)
+}
+
+#[derive(Serialize)]
+struct PickerRegion {
+    id: String,
+    name: String,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+#[derive(Serialize)]
+struct PickerInfo {
+    /// The regions on this screen, in the picker window's coordinates.
+    regions: Vec<PickerRegion>,
+    editing: Option<String>,
+    name: String,
+}
+
+#[tauri::command]
+fn picker_info(app: AppHandle, shared: State<'_>) -> PickerInfo {
+    let settings = shared.settings();
+    let (left, top) = windows::picker_origin(&app).unwrap_or((0.0, 0.0));
+    let editing = shared.picking.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let name = match editing.as_ref().and_then(|id| settings.regions.iter().find(|r| &r.id == id)) {
+        Some(region) => region.name.clone(),
+        None if settings.regions.is_empty() => "聊天框".to_string(),
+        None => format!("区域 {}", settings.regions.len() + 1),
+    };
+    PickerInfo {
+        regions: settings
+            .regions
+            .iter()
+            .map(|r| PickerRegion {
+                id: r.id.clone(),
+                name: r.name.clone(),
+                x: r.x - left,
+                y: r.y - top,
+                width: r.width,
+                height: r.height,
+            })
+            .collect(),
+        editing,
+        name,
+    }
+}
+
+#[tauri::command]
+async fn picker_done(
+    app: AppHandle,
+    shared: State<'_>,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    name: String,
+) -> Result<String, String> {
+    if width < 40.0 || height < 20.0 {
+        return Err("框太小了，至少要框住一行字。".into());
+    }
+    let (left, top) = windows::picker_origin(&app).ok_or("框选窗口已经关了")?;
+    let editing = shared.picking.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let name = name.trim().to_string();
+    let id = shared.update(|settings| {
+        let existing = editing.as_ref().and_then(|id| settings.regions.iter_mut().find(|r| &r.id == id));
+        let region = match existing {
+            Some(region) => region,
+            None => {
+                settings.regions.push(Region { id: config::new_id(settings.regions.len()), ..Region::default() });
+                settings.regions.last_mut().expect("just pushed")
+            }
+        };
+        region.x = (left + x).round();
+        region.y = (top + y).round();
+        region.width = width.round();
+        region.height = height.round();
+        region.enabled = true;
+        if !name.is_empty() {
+            region.name = name;
+        }
+        region.id.clone()
+    })?;
+    windows::close_picker(&app);
+    windows::open_settings(&app);
+    changed(&app, &shared);
+    let _ = app.emit("region-saved", &id);
+    Ok(id)
+}
+
+#[tauri::command]
+fn picker_cancel(app: AppHandle, shared: State<'_>) {
+    *shared.picking.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    windows::close_picker(&app);
+}
+
+#[tauri::command]
+async fn preview_region(shared: State<'_>, id: String) -> Result<Vec<pipeline::PreviewLine>, String> {
+    let region = shared.settings().regions.into_iter().find(|r| r.id == id).ok_or("没有这个区域")?;
+    pipeline::preview(&shared, &region).await
+}
+
+#[tauri::command]
+async fn set_translation(app: AppHandle, shared: State<'_>, on: bool) -> Result<StateView, String> {
+    set_translating(&app, &shared, on);
+    Ok(state_view(&shared))
+}
+
+#[tauri::command]
+async fn close_overlay(app: AppHandle, shared: State<'_>) -> Result<(), String> {
+    set_translating(&app, &shared, false);
+    windows::close_overlay(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_overlay_lock(app: AppHandle, shared: State<'_>, locked: bool) -> Result<(), String> {
+    set_overlay_locked(&app, &shared, locked)
+}
+
+#[tauri::command]
+fn request_permission(app: AppHandle, shared: State<'_>) -> bool {
+    let granted = capture::request_permission();
+    changed(&app, &shared);
+    granted
+}
+
+const PRIVACY_SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
+
+/// Opens a provider's key page or the Screen Recording settings; nothing else.
+#[tauri::command]
+fn open_link(url: String) -> Result<(), String> {
+    let allowed = url == PRIVACY_SETTINGS || PRESETS.iter().any(|p| !p.key_url.is_empty() && p.key_url == url);
+    if !allowed {
+        return Err("不能打开这个链接".into());
+    }
+    #[cfg(target_os = "macos")]
+    let result = std::process::Command::new("open").arg(&url).spawn();
+    #[cfg(target_os = "windows")]
+    let result = std::process::Command::new("cmd").args(["/C", "start", "", &url]).spawn();
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    let result = std::process::Command::new("xdg-open").arg(&url).spawn();
+    result.map(|_| ()).map_err(|e| format!("打不开链接：{e}"))
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        on_hotkey(app, shortcut);
+                    }
+                })
+                .build(),
+        )
+        .setup(|app| {
+            // A menu bar app: no Dock icon, and its windows can float over
+            // a full-screen game.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+            let config_dir = app.path().app_config_dir()?;
+            let settings = config::load(&config_dir);
+            let first_run = !config::path(&config_dir).exists();
+            let shared = Arc::new(Shared::new(config_dir, settings));
+            app.manage(shared.clone());
+            glossary::warm_up();
+
+            let handle = app.handle().clone();
+            build_tray(&handle, &shared)?;
+            windows::make_reply(&handle)?;
+            register_hotkeys(&handle, &shared);
+            tauri::async_runtime::spawn(pipeline::run(handle.clone(), shared.clone()));
+
+            let settings = shared.settings();
+            let needs_setup = first_run
+                || shared.endpoint(&settings).is_err()
+                || !shared.hotkeys.lock().unwrap_or_else(|e| e.into_inner()).problems.is_empty();
+            if needs_setup {
+                windows::open_settings(&handle);
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| match (window.label(), event) {
+            (windows::REPLY, WindowEvent::CloseRequested { api, .. }) => {
+                // Kept loaded so the hotkey opens it at once.
+                api.prevent_close();
+                windows::hide_reply(window.app_handle());
+            }
+            (windows::OVERLAY, WindowEvent::Moved(_) | WindowEvent::Resized(_)) => {
+                overlay_moved(window.app_handle(), window);
+            }
+            _ => {}
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_state,
+            save_settings,
+            set_api_key,
+            delete_api_key,
+            reply,
+            test_provider,
+            use_reply,
+            hide_reply,
+            open_settings,
+            pick_region,
+            picker_info,
+            picker_done,
+            picker_cancel,
+            preview_region,
+            set_translation,
+            close_overlay,
+            set_overlay_lock,
+            request_permission,
+            open_link,
+        ])
+        .build(tauri::generate_context!())
+        .expect("WildLinguist could not start")
+        .run(|_app, event| {
+            // Closing the last window keeps the app in the menu bar; only
+            // 退出 in its menu quits.
+            if let RunEvent::ExitRequested { api, code: None, .. } = event {
+                api.prevent_exit();
+            }
+        });
+}

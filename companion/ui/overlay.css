@@ -1,0 +1,103 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  color: #f2f2f2;
+  --size: 15px;
+  cursor: default;
+  user-select: none;
+}
+
+#frame {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  background: rgba(14, 16, 22, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+body.locked #frame {
+  background: rgba(14, 16, 22, 0.45);
+  border-color: transparent;
+}
+
+#bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: #c9ccd4;
+  background: rgba(255, 255, 255, 0.07);
+  cursor: grab;
+}
+body.locked #bar { display: none; }
+#bar .spacer { flex: 1; }
+#state { color: #8fd18f; }
+#state.paused { color: #e8b75a; }
+#bar button {
+  font: inherit;
+  font-size: 11px;
+  color: #dfe2e8;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+  padding: 1px 7px;
+  cursor: pointer;
+}
+#bar button:hover { background: rgba(255, 255, 255, 0.22); }
+
+#status {
+  font-size: 12px;
+  padding: 4px 10px;
+  background: rgba(196, 53, 43, 0.75);
+  color: #fff;
+}
+#status.info { background: rgba(47, 111, 222, 0.7); }
+
+#lines {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  scrollbar-width: thin;
+}
+/* Newest at the bottom; start at the bottom when there are few lines. */
+#lines > :first-child { margin-top: auto; }
+
+.line {
+  transition: opacity 2s ease;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.line.faded { opacity: 0; }
+.orig {
+  font-size: calc(var(--size) * 0.8);
+  color: #aab0bb;
+  word-break: break-word;
+}
+.orig .who { color: #d6c38a; }
+body.no-original .orig { display: none; }
+.zh {
+  font-size: var(--size);
+  line-height: 1.4;
+  word-break: break-word;
+}
+.zh.pending { color: #8e95a3; font-size: calc(var(--size) * 0.85); }
+.zh.failed { color: #f0a29c; font-size: calc(var(--size) * 0.8); }
+.hint { color: #9cc7f0; }
+
+#empty {
+  position: absolute;
+  inset: 40px 16px auto;
+  text-align: center;
+  font-size: 12px;
+  color: #9aa1ad;
+}
+body.locked #empty, body.has-lines #empty { display: none; }
+
+.hidden { display: none !important; }

@@ -1,0 +1,103 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: rgba(10, 14, 24, 0.38);
+  cursor: crosshair;
+  user-select: none;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  color: #fff;
+}
+
+#help {
+  position: fixed;
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 80vw;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: rgba(20, 24, 34, 0.9);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+  line-height: 1.6;
+  pointer-events: none;
+}
+
+kbd {
+  font: inherit;
+  font-size: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.old {
+  position: fixed;
+  border: 2px dashed rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+.old span {
+  position: absolute;
+  top: -22px;
+  left: -2px;
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(20, 24, 34, 0.8);
+  white-space: nowrap;
+}
+.old.editing { border-color: rgba(240, 190, 70, 0.8); }
+
+#box {
+  position: fixed;
+  border: 2px solid #f0be46;
+  background: rgba(240, 190, 70, 0.08);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+#size {
+  position: absolute;
+  right: 0;
+  bottom: -22px;
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(20, 24, 34, 0.85);
+}
+
+#panel {
+  position: fixed;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(28, 32, 42, 0.96);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  cursor: default;
+  max-width: 420px;
+}
+#panel input {
+  font: inherit;
+  width: 140px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid #555c6a;
+  background: #1c1f27;
+  color: #fff;
+}
+#panel button {
+  font: inherit;
+  padding: 4px 12px;
+  border-radius: 5px;
+  border: 1px solid #555c6a;
+  background: #2c313c;
+  color: #fff;
+  cursor: pointer;
+}
+#panel button.primary { background: #2f6fde; border-color: #2f6fde; }
+#error { width: 100%; color: #ffaaa3; font-size: 12px; }
+
+.hidden { display: none !important; }

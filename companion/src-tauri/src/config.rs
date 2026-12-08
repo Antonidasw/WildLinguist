@@ -1,0 +1,249 @@
+//! Settings, kept as settings.json in the app's config folder. API keys are
+//! not in it: they are in the system keychain (see secrets.rs).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::providers;
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ProviderSettings {
+    pub base_url: String,
+    pub model: String,
+}
+
+/// A part of the screen to translate, in global screen points (the
+/// coordinates macOS uses for windows, top-left of the main display at 0,0).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Region {
+    pub id: String,
+    pub name: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub enabled: bool,
+}
+
+impl Default for Region {
+    fn default() -> Self {
+        Region {
+            id: String::new(),
+            name: "聊天框".into(),
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+            enabled: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Overlay {
+    /// Window position and size in global screen points; None until moved.
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+    pub width: f64,
+    pub height: f64,
+    pub font_size: u32,
+    /// Seconds before a line fades out; 0 keeps lines.
+    pub fade_seconds: u32,
+    /// Locked: clicks go through to the game, and it cannot be moved.
+    pub locked: bool,
+    pub show_original: bool,
+}
+
+impl Default for Overlay {
+    fn default() -> Self {
+        Overlay {
+            x: None,
+            y: None,
+            width: 460.0,
+            height: 280.0,
+            font_size: 15,
+            fade_seconds: 45,
+            locked: false,
+            show_original: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Settings {
+    /// The id of a provider preset (providers::PRESETS).
+    pub provider: String,
+    /// Base URL and model per provider id, as changed by the user.
+    pub providers: BTreeMap<String, ProviderSettings>,
+    pub reply_hotkey: String,
+    pub pause_hotkey: String,
+    /// The player's character names, so their own lines are not translated.
+    pub player_names: Vec<String>,
+    pub regions: Vec<Region>,
+    /// How often the regions are read, in milliseconds.
+    pub interval_ms: u64,
+    /// Earlier lines sent with each batch, so the AI knows the conversation.
+    pub context_lines: usize,
+    pub overlay: Overlay,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            provider: "anthropic".into(),
+            providers: BTreeMap::new(),
+            reply_hotkey: "Alt+T".into(),
+            pause_hotkey: "Alt+Shift+T".into(),
+            player_names: Vec::new(),
+            regions: Vec::new(),
+            interval_ms: 700,
+            context_lines: 8,
+            overlay: Overlay::default(),
+        }
+    }
+}
+
+pub const MIN_INTERVAL_MS: u64 = 300;
+pub const MAX_INTERVAL_MS: u64 = 5000;
+
+impl Settings {
+    /// Base URL and model for a provider: the user's, or the preset's.
+    pub fn provider_settings(&self, id: &str) -> ProviderSettings {
+        let preset = providers::preset(id);
+        let saved = self.providers.get(id);
+        let pick = |saved: Option<&String>, default: &str| match saved {
+            Some(value) if !value.trim().is_empty() => value.trim().to_string(),
+            _ => default.to_string(),
+        };
+        ProviderSettings {
+            base_url: pick(saved.map(|s| &s.base_url), preset.map(|p| p.base_url).unwrap_or("")),
+            model: pick(saved.map(|s| &s.model), preset.map(|p| p.model).unwrap_or("")),
+        }
+    }
+
+    /// Puts values back in range after loading or editing.
+    pub fn normalize(&mut self) {
+        if providers::preset(&self.provider).is_none() {
+            self.provider = Settings::default().provider;
+        }
+        self.interval_ms = self.interval_ms.clamp(MIN_INTERVAL_MS, MAX_INTERVAL_MS);
+        self.context_lines = self.context_lines.min(30);
+        self.overlay.font_size = self.overlay.font_size.clamp(10, 36);
+        self.overlay.width = self.overlay.width.clamp(200.0, 4000.0);
+        self.overlay.height = self.overlay.height.clamp(80.0, 4000.0);
+        self.player_names = self
+            .player_names
+            .iter()
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty())
+            .collect();
+        let mut seen = std::collections::HashSet::new();
+        self.regions.retain(|r| r.width >= 20.0 && r.height >= 10.0);
+        for (i, region) in self.regions.iter_mut().enumerate() {
+            if region.id.is_empty() || !seen.insert(region.id.clone()) {
+                region.id = new_id(i);
+                seen.insert(region.id.clone());
+            }
+            if region.name.trim().is_empty() {
+                region.name = format!("区域 {}", i + 1);
+            }
+        }
+    }
+}
+
+pub fn new_id(salt: usize) -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("r{:x}{:x}", nanos, salt)
+}
+
+pub fn path(config_dir: &Path) -> PathBuf {
+    config_dir.join("settings.json")
+}
+
+/// Loads the settings; defaults if there are none or they cannot be read.
+pub fn load(config_dir: &Path) -> Settings {
+    let mut settings = std::fs::read_to_string(path(config_dir))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Settings>(&text).ok())
+        .unwrap_or_default();
+    settings.normalize();
+    settings
+}
+
+/// Saves the settings; written to a temporary file first so a crash cannot
+/// leave half a file.
+pub fn save(config_dir: &Path, settings: &Settings) -> Result<(), String> {
+    std::fs::create_dir_all(config_dir).map_err(|e| format!("建不了设置文件夹：{e}"))?;
+    let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    let target = path(config_dir);
+    let temporary = target.with_extension("json.tmp");
+    std::fs::write(&temporary, text).map_err(|e| format!("设置保存失败：{e}"))?;
+    std::fs::rename(&temporary, &target).map_err(|e| format!("设置保存失败：{e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_file_keeps_defaults() {
+        let settings: Settings = serde_json::from_str(r#"{"provider":"deepseek","overlay":{"font_size":20}}"#).unwrap();
+        assert_eq!(settings.provider, "deepseek");
+        assert_eq!(settings.overlay.font_size, 20);
+        assert_eq!(settings.overlay.fade_seconds, 45);
+        assert_eq!(settings.reply_hotkey, "Alt+T");
+    }
+
+    #[test]
+    fn normalize_fixes_values() {
+        let mut settings = Settings {
+            provider: "nobody".into(),
+            interval_ms: 1,
+            player_names: vec![" Bob ".into(), "".into()],
+            regions: vec![
+                Region { width: 300.0, height: 200.0, ..Region::default() },
+                Region { width: 300.0, height: 200.0, name: " ".into(), ..Region::default() },
+                Region { width: 2.0, height: 2.0, ..Region::default() },
+            ],
+            ..Settings::default()
+        };
+        settings.normalize();
+        assert_eq!(settings.provider, "anthropic");
+        assert_eq!(settings.interval_ms, MIN_INTERVAL_MS);
+        assert_eq!(settings.player_names, vec!["Bob".to_string()]);
+        assert_eq!(settings.regions.len(), 2);
+        assert_ne!(settings.regions[0].id, settings.regions[1].id);
+        assert_eq!(settings.regions[1].name, "区域 2");
+    }
+
+    #[test]
+    fn provider_settings_fall_back_to_preset() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.provider_settings("anthropic").model, "claude-haiku-5-5");
+        settings.providers.insert(
+            "anthropic".into(),
+            ProviderSettings { base_url: String::new(), model: "claude-sonnet-5-5".into() },
+        );
+        let chosen = settings.provider_settings("anthropic");
+        assert_eq!(chosen.model, "claude-sonnet-5-5");
+        assert_eq!(chosen.base_url, "https://api.anthropic.com");
+    }
+
+    #[test]
+    fn save_and_load() {
+        let dir = std::env::temp_dir().join(format!("wl-test-{}", new_id(0)));
+        let settings = Settings { player_names: vec!["Bob".into()], ..Settings::default() };
+        save(&dir, &settings).unwrap();
+        assert_eq!(load(&dir), settings);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}

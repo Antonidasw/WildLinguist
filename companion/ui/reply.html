@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>WildLinguist 回复助手</title>
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="reply.css">
+</head>
+<body>
+  <main>
+    <textarea id="input" rows="3" autofocus
+      placeholder="用中文写你想说的话，比如：黑上还缺个坦，来的密我"></textarea>
+    <div id="bar">
+      <span id="count" class="muted small"></span>
+      <button id="go" class="primary">翻译 ⏎</button>
+    </div>
+
+    <p id="message" class="hidden"></p>
+
+    <section id="results" class="hidden">
+      <button class="candidate" data-which="normal">
+        <span class="tag">1 正常</span>
+        <span class="text"></span>
+        <span class="back muted"></span>
+        <span class="length small"></span>
+      </button>
+      <button class="candidate" data-which="short">
+        <span class="tag">2 缩写</span>
+        <span class="text"></span>
+        <span class="back muted"></span>
+        <span class="length small"></span>
+      </button>
+      <p id="note" class="hidden"></p>
+      <p id="hints" class="muted small hidden"></p>
+    </section>
+
+    <footer class="muted small">
+      <span><kbd>⏎</kbd> 翻译</span>
+      <span><kbd>↑</kbd><kbd>↓</kbd> 选择，<kbd>⏎</kbd> 复制</span>
+      <span><kbd id="mod1">⌘1</kbd> <kbd id="mod2">⌘2</kbd> 直接复制</span>
+      <span><kbd>Esc</kbd> 关闭</span>
+    </footer>
+    <p id="howto" class="muted small">复制后自动回到游戏：按 <kbd>⏎</kbd> 打开聊天框，<kbd id="paste">⌘V</kbd> 粘贴，再按 <kbd>⏎</kbd> 发送。</p>
+  </main>
+  <script src="common.js"></script>
+  <script src="reply.js"></script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>框选翻译区域</title>
+  <link rel="stylesheet" href="region.css">
+</head>
+<body>
+  <div id="help">
+    <b>拖一个框，框住游戏的聊天文字</b>（只框文字那块，不要框输入栏和标签页）。
+    只有框里的画面会被读取和翻译。<kbd>Esc</kbd> 取消
+  </div>
+  <div id="existing"></div>
+  <div id="box" class="hidden"><span id="size"></span></div>
+  <form id="panel" class="hidden">
+    <label>名字 <input id="name" type="text" maxlength="20"></label>
+    <button type="submit" class="primary">确定</button>
+    <button type="button" id="redo">重画</button>
+    <button type="button" id="cancel">取消</button>
+    <div id="error" class="hidden"></div>
+  </form>
+  <script src="common.js"></script>
+  <script src="region.js"></script>
+</body>
+</html>

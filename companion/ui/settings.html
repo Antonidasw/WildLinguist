@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>WildLinguist 设置</title>
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <main>
+    <h1>WildLinguist 伴侣程序 <span id="version" class="muted small"></span></h1>
+    <p class="muted">回复助手帮你把中文变成英文；聊天翻译读你框选的聊天框，把别人的英文翻成中文。
+      它不读游戏内存、不碰游戏文件、不替你按键。</p>
+    <div id="problems" class="hidden"></div>
+
+    <section>
+      <h2>AI 服务商</h2>
+      <div class="row">
+        <label for="provider">服务商</label>
+        <select id="provider"></select>
+      </div>
+      <p id="provider-note" class="muted small indent hidden"></p>
+
+      <div class="row" id="key-row">
+        <label for="key">API key</label>
+        <div class="grow">
+          <div id="key-saved" class="hidden">
+            <span class="good">已保存在系统钥匙串</span> <span id="key-tail" class="muted"></span>
+            <button id="key-change">更换</button>
+            <button id="key-delete">删除</button>
+          </div>
+          <div id="key-new" class="inline">
+            <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴你的 key">
+            <button id="key-save" class="primary">保存</button>
+          </div>
+          <div class="small">
+            <button id="key-link" class="link">去服务商网站拿 key</button>
+            <span id="key-env" class="muted hidden">（现在用的是环境变量 WILDLINGUIST_API_KEY 里的 key）</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <label for="model">模型</label>
+        <input id="model" type="text" spellcheck="false" class="grow">
+      </div>
+      <div class="row">
+        <label for="base-url">接口地址</label>
+        <input id="base-url" type="text" spellcheck="false" class="grow">
+      </div>
+      <p class="muted small indent">模型和地址留空就用默认值（灰字）。</p>
+      <div class="row">
+        <label></label>
+        <div class="grow">
+          <button id="test">测试连接</button>
+          <span id="test-result" class="small"></span>
+        </div>
+      </div>
+      <p class="muted small indent">key 只存在这台电脑的系统钥匙串里，只会发给你选的服务商。
+        发给 AI 的只有：框选区域里识别出的聊天文字，和你在回复助手里输入的话。</p>
+    </section>
+
+    <section>
+      <h2>回复助手</h2>
+      <div class="row">
+        <label for="reply-hotkey">快捷键</label>
+        <input id="reply-hotkey" type="text" spellcheck="false" placeholder="Alt+T">
+        <span id="reply-hotkey-label" class="muted"></span>
+      </div>
+      <p class="muted small indent">写法：Alt+T、Ctrl+Shift+Y。Mac 上 Alt 就是 ⌥ Option 键。留空就不用快捷键（从菜单栏图标打开）。</p>
+      <p class="indent">按快捷键 → 输入中文 → 回车 → 选一个英文版本，自动复制并回到游戏。
+        在游戏里按 <kbd>⏎</kbd> <kbd id="paste-key">⌘V</kbd> <kbd>⏎</kbd> 发出去。
+        中文名（物品、地名、副本、黑话）会按官方对照表换成英文。</p>
+    </section>
+
+    <section>
+      <h2>聊天翻译 <span class="muted small">只翻译你框选的区域</span></h2>
+      <div id="capture-unsupported" class="warning hidden">屏幕识字目前只支持 macOS 14 以上。回复助手在这台电脑上照常能用。</div>
+      <div id="permission" class="row hidden">
+        <label>屏幕录制权限</label>
+        <div class="grow">
+          <span id="permission-state"></span>
+          <button id="permission-ask" class="hidden">去开启</button>
+          <div id="permission-help" class="muted small hidden">在 系统设置 → 隐私与安全性 → 屏幕与系统录音 里打开 WildLinguist，然后退出（菜单栏图标 → 退出）再重新打开伴侣程序。
+            伴侣程序只截取你框选的那块区域。</div>
+        </div>
+      </div>
+
+      <div id="regions"></div>
+      <div class="row">
+        <label></label>
+        <div class="grow">
+          <button id="add-region" class="primary">＋ 框选翻译区域</button>
+          <button id="toggle-translation"></button>
+          <span id="translation-state" class="small"></span>
+        </div>
+      </div>
+      <details class="indent">
+        <summary class="muted">游戏里怎么设置，识别才准？</summary>
+        <ul class="small">
+          <li>在聊天标签上点右键 →「创建新窗口」（比如叫「翻译」），只勾你想翻译的频道（小队、团队、密语……），交易、综合这类刷屏的不勾。然后框选这个窗口。</li>
+          <li>打开聊天时间戳：Esc →「设置」→「社交」→「聊天时间戳」，选带秒的格式。有时间戳，伴侣程序才分得清哪些是新消息。</li>
+          <li>聊天字号调大一点，底色调深一点（聊天标签右键 →「底色」），识别更准，也更省电。</li>
+          <li>游戏用「窗口化全屏」，覆盖层才能盖在游戏上面。</li>
+        </ul>
+      </details>
+
+      <div class="row">
+        <label for="player-names">我的角色名</label>
+        <input id="player-names" type="text" spellcheck="false" class="grow" placeholder="多个角色用逗号隔开">
+      </div>
+      <p class="muted small indent">你自己说的话不用翻译。</p>
+      <div class="row">
+        <label for="interval">识别频率</label>
+        <select id="interval">
+          <option value="400">快（每 0.4 秒）</option>
+          <option value="700">标准（每 0.7 秒）</option>
+          <option value="1500">省电（每 1.5 秒）</option>
+        </select>
+        <span class="muted small">画面没变就不识别</span>
+      </div>
+      <div class="row">
+        <label for="context">带上前文</label>
+        <select id="context">
+          <option value="0">不带</option>
+          <option value="4">前 4 句</option>
+          <option value="8">前 8 句</option>
+          <option value="15">前 15 句</option>
+        </select>
+        <span class="muted small">让 AI 知道在聊什么，识别错字也能猜对</span>
+      </div>
+      <div class="row">
+        <label for="pause-hotkey">暂停 / 继续</label>
+        <input id="pause-hotkey" type="text" spellcheck="false" placeholder="Alt+Shift+T">
+        <span id="pause-hotkey-label" class="muted"></span>
+      </div>
+    </section>
+
+    <section>
+      <h2>覆盖层</h2>
+      <div class="row">
+        <label for="font-size">字号</label>
+        <input id="font-size" type="number" min="10" max="36" step="1">
+      </div>
+      <div class="row">
+        <label for="fade">淡出</label>
+        <select id="fade">
+          <option value="20">20 秒后</option>
+          <option value="45">45 秒后</option>
+          <option value="90">90 秒后</option>
+          <option value="0">不淡出</option>
+        </select>
+      </div>
+      <div class="row">
+        <label></label>
+        <div class="grow">
+          <label class="check"><input id="show-original" type="checkbox"> 显示原文</label>
+          <label class="check"><input id="locked" type="checkbox"> 锁定（鼠标点得穿，拖不动）</label>
+        </div>
+      </div>
+      <p class="muted small indent">拖覆盖层顶部的标题条移动，拖边缘改大小。锁定后标题条隐藏，点击会穿过覆盖层落到游戏上；在菜单栏图标里解锁。</p>
+    </section>
+  </main>
+  <script src="common.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>
