@@ -4,18 +4,29 @@
 > **目标版本：魔兽世界：无限（WoW: Forever，客户端 1.60.x，美服）。** 正式服和怀旧服暂不考虑。
 > 标注「待验证」的结论只有第三方或间接来源，要在 Phase 0 实测确认。
 
+## 决策记录
+
+| 日期 | 决策 |
+|---|---|
+| 2026-12-08 | 只做魔兽世界：无限 |
+| 2026-12-08 | **副本内的聊天翻译必须支持，同时要尽一切可能避免封号风险** |
+| 2026-12-08 | 鼠标提示可以交给 WoWeuCN Plus，但**光靠鼠标提示不够**，常用界面要不用悬停就能看到中文名 |
+| 2026-12-08 | 成本不敏感（作者每月有 API 额度），默认用 Claude Haiku 5.5，质量优先；但仍兼容所有服务商，供开源用户自带 key |
+| 2026-12-08 | 伴侣程序**优先兼容 macOS**，常驻内存目标 **200 MB 以内** |
+
 ---
 
 ## 0. 结论
 
-1. **魔兽插件（Lua）不能联网，所以没法直接调 AI。** 能做到的形态是「游戏内插件 + 电脑上的伴侣程序」：AI 调用和 API key 都只放在伴侣程序里。这样正好满足「每个人自己配 key、开源仓库里不放 key」的要求。
-2. **无限用的是正式服（Mainline）的界面架构，Midnight 的插件限制也一起继承了。** 在副本里，聊天内容对插件是加密的，插件既读不到也发不出。可是**地下城和团本恰恰是最需要沟通的地方**，所以副本内的聊天只能从游戏外部拿：聊天日志文件，或者截图识字（OCR）。这是 Phase 0 第一个要验证的问题。
-3. **官方简体中文名是现成的。** 无限的国服和国际服同时上线，所以无限自己的新内容也有官方简中。物品名不需要 AI。而且**已经有插件 WoWeuCN Plus** 在无限里给鼠标提示加了中文名和中文任务文本，我们不用重复造轮子，应该专注它没做的部分：**聊天**。
-4. **AI 用在两个地方：**
-   - 来话翻译。无限的国际服聊天里混着多种语言，已有的词典类插件只能翻已知词条，大模型能翻任意语言的整句。
-   - 回复助手：输入中文，变成地道的英文游戏用语。
-   - 用 Haiku 5.5 时，每小时成本是**几美分**的量级。
-5. **兼容所有 AI：** 实现两种协议就能覆盖几乎全部服务商：「OpenAI 兼容接口」和「Anthropic 原生接口」。
+1. **魔兽插件（Lua）不能联网，所以没法直接调 AI。** 能做到的形态是「游戏内插件 + 电脑上的伴侣程序」：AI 调用和 API key 都只放在伴侣程序里。
+2. **来话翻译统一用「屏幕识字（OCR）」。** 伴侣程序像录屏软件一样截取聊天框区域，在本机识别文字后交给 AI 翻译。
+   - 它**不碰游戏进程、不读游戏文件、不往游戏里发任何东西**，用的是 OBS、Discord 屏幕共享、系统截图同一套系统接口。
+   - 副本内外都能用，不受插件加密限制的影响。
+   - 原来设想的另外两条路都放弃：「插件画色块」在副本内无效，而且属于插件刻意向外输出数据；「读聊天日志」在无限上可能要等退出游戏才写入，而且暴雪曾专门修改战斗日志的写入时机来对付游戏外的实时工具。
+3. **不用悬停就能看到中文名。** 插件在拾取、掷骰、商人、任务奖励、拍卖行、专业、目标框体等界面直接显示「英文（中文）」。官方简中数据现成（国服同步上线），不需要 AI。鼠标提示和任务文本交给 WoWeuCN Plus。
+4. **回复助手零风险：** 输入中文 → 得到英文候选 → 复制到剪贴板 → 自己粘贴发送。副本里同样能用。
+5. **伴侣程序用 Tauri 2（Rust）**：macOS 和 Windows 一套代码。在 Mac 上用系统自带的屏幕捕获（ScreenCaptureKit）和文字识别（Vision），**200 MB 以内是合理且可达的目标**。
+6. **兼容所有 AI：** 实现「OpenAI 兼容接口」和「Anthropic 原生接口」两种协议即可。默认 Claude Haiku 5.5。
 
 ---
 
@@ -23,12 +34,10 @@
 
 | 痛点 | 具体场景 | 解决方式 | 需要 AI？ |
 |---|---|---|---|
-| 英文专有名词看不懂 | 物品、法术、NPC、地名、副本 | **鼠标提示交给 WoWeuCN Plus**（已支持无限）。我们补上它没做的：聊天里的物品/法术链接后面附中文名 | **否** |
-| 别人说的话看不懂 | 缩写（LFM、WTS、BiS、UBRS、ress、oom、inc）、口语、整句，还有法语、西语等其他语言 | ① 离线黑话词典：鼠标悬停解释<br>② AI 整句翻译，结合术语表和上下文，任何语言都能翻成中文 | 词典否 / 整句是 |
-| 不知道怎么回复 | 想表达一句中文，不知道怎么说 | ① 离线快捷短语（分类菜单，点一下插入）<br>② AI：输入中文，给出 1～3 种英文说法（含游戏缩写版），复制到剪贴板 | 短语否 / 自由句是 |
-| 单词不会拼 | 想说「逐风者」「黑上」但不知道英文 | 离线反查：`/wl 黑石塔上层` 显示 Upper Blackrock Spire (UBRS)。物品和法术可以直接把链接插进输入框，不用手拼 | **否** |
-
-不需要 AI 的部分只要做成插件就能独立发布，没有伴侣程序也能用。
+| 英文专有名词看不懂，而且不想一个个悬停 | 拾取、掷骰（有时间限制）、商人、任务奖励、拍卖行、专业配方、目标框体、地名、聊天里的物品链接 | **免悬停双语显示**（§4.1）；鼠标提示和任务交给 WoWeuCN Plus | **否** |
+| 别人说的话看不懂（**副本内外都要**） | 缩写（LFM、WTS、UBRS、ress、oom、inc）、口语、整句，还有法语、西语等其他语言 | 屏幕识字 + AI 整句翻译 + 术语表；离线黑话词典兜底 | 是（词典部分否） |
+| 不知道怎么回复 | 想表达一句中文，不知道怎么说 | ① 离线快捷短语（插件内菜单）<br>② AI 回复助手：中文 → 英文候选 + 回译 → 剪贴板 | 短语否 / 自由句是 |
+| 单词不会拼 | 想说「逐风者」「黑上」但不知道英文 | 离线反查：`/wl 黑石塔上层` 显示 Upper Blackrock Spire (UBRS)；物品和法术可以直接把链接插进输入框 | **否** |
 
 ---
 
@@ -50,22 +59,23 @@
 - API 差异：
   - `GetItemInfo` 和 `GetSpellInfo` 已移除，改用 `C_Item` 和 `C_Spell` 命名空间。
   - `WOW_PROJECT_ID` 返回的是正式服的值，判断「是不是无限」要看 `GetBuildInfo()` 的版本号（1.60.x）。
-- 1.60.1：试玩账号不能发插件消息；插件在副本外用 `SendChatMessage` 发 EMOTE 需要硬件事件（也就是玩家点击或按键）。
-- **影响：** 开放世界升级时，插件能正常处理聊天。到了地下城和团本，插件就「瞎了」，只能显示原文。
+- **影响：** 副本里，插件没法给聊天里的物品链接加中文（消息是加密的），也没法替你发言。副本内的翻译只能在游戏外完成，这正是屏幕识字要解决的问题。
 
-### 2.3 暴雪条款的红线
+### 2.3 风险分级和取舍
 
-| 做法 | 风险 | 先例 |
-|---|---|---|
-| 读取游戏进程内存 | **高，不做** | BabelChat 的伴侣程序用 ReadProcessMemory，社区有违反 EULA 的警告 |
-| 替用户发按键或自动发言 | **高，不做** | 自动化输入是外挂和脚本的典型特征 |
-| 读取游戏自己写的文件（聊天日志、SavedVariables） | 低 | WarcraftLogs 上传器、WeakAuras Companion |
-| 截屏读取插件画在屏幕上的像素 | 低～中（灰色，但很普遍） | Parley、Lyre |
-| 截屏识别聊天框文字（OCR） | 低～中 | 和直播、录屏软件一样只是「看屏幕」，但用在副本内等于绕过了插件限制，见 §8 |
-| 置顶的透明覆盖窗口 | 低 | Discord、OBS 覆盖层 |
-| 剪贴板（用户自己按 Ctrl+V） | 低 | 普通的复制粘贴 |
+没有任何第三方工具能拿到暴雪「保证不封号」的书面承诺。这里按**和游戏的接触程度**来分级，我们只做最低的两级。
 
-设计原则：**伴侣程序只「看」不「动」**。不碰游戏进程，不发按键，用户自己按发送。
+| 级别 | 做法 | 本项目 | 理由 |
+|---|---|---|---|
+| 0 | 游戏内插件，只用公开 API，不做自动化 | ✅ 采用 | 插件本身就是暴雪提供的机制 |
+| 0 | 剪贴板（用户自己按 Ctrl+V / ⌘V 发送） | ✅ 采用 | 普通的复制粘贴 |
+| 1 | **截取屏幕画面并识字**（系统录屏接口） | ✅ 采用 | 和 OBS、Discord 共享屏幕、系统截图是同一件事；不接触游戏进程和文件；看到的是你本来就能看到的文字，没有额外信息 |
+| 1 | 置顶的覆盖窗口 | ✅ 采用 | 系统级的普通浮动窗口 |
+| 2 | 读取游戏写的日志文件 | ⚠️ 只做可选实验 | 本身很常见（Warcraft Logs），但暴雪在 10.2 专门把战斗日志改成战斗结束才写入，用来对付游戏外的实时覆盖层。在副本战斗中实时读日志，正好撞在这条线上 |
+| 2 | 插件把数据画成色块，交给外部程序读取 | ❌ 放弃 | 副本内无效；本质是插件刻意向外输出数据，和像素外挂的手法相同，容易被误判 |
+| 3 | 读游戏内存、注入、替用户按键或自动发言 | ❌ 绝不做 | 反作弊重点检测的对象 |
+
+关于第 1 级「在副本里用识字翻译聊天」：暴雪对游戏外覆盖层下手的原因，是它们提供了**战斗信息上的优势**（10.2 的战斗日志事件）。我们只是把你屏幕上已有的聊天换一种语言显示，不提供任何新信息，也不做任何自动化。这是目前能做到的、风险最低的副本内方案。
 
 ---
 
@@ -73,111 +83,143 @@
 
 | 项目 | 做什么 | 和我们的关系 |
 |---|---|---|
-| **WoWeuCN Plus** | 无限的简中任务文本，以及物品、法术、NPC 中文名的鼠标提示。有中英双语模式。数据绑定客户端版本，版本不匹配时自动关闭，避免显示错的翻译 | **鼠标提示和任务直接用它，不重复做**。我们的插件要和它共存，不重复往提示里加中文 |
+| **WoWeuCN Plus** | 无限的简中任务文本，以及物品、法术、NPC 中文名的鼠标提示；有中英双语模式；数据绑定客户端版本 | **鼠标提示和任务交给它**。检测到它已加载时，我们就不往鼠标提示里加中文 |
 | **AzerLingo** | 鼠标指向时按 Ctrl+C，弹出英文名和 Wowhead 链接 | 「查英文名」的思路一样；我们做的是中文反查英文，加插入链接 |
-| **Forever Translate** | 西、葡、俄、德、法常见词后面附灰色英文提示；整句翻译要装开源的 Windows 桌面程序 | 不覆盖中文；它的「插件 + 开源桌面程序」结构可以参考 |
-| **Dragoman** | 国际服聊天里，每条外语消息下面加一行译文，纯离线 | 只翻已知词条和固定句式，不能翻任意整句 |
-| **One World Translator** | 离线翻译，目标语言支持简中 | 同上，只翻已知词条 |
-| **LamboGuide** | 无限的 AI 攻略问答，要装配套的辅助程序 | 证明「插件 + 辅助程序 + AI」在无限上可行，但它不做聊天翻译 |
-| Parley（经典怀旧服） | 伴侣程序**读屏幕像素**（插件把聊天画成色块） | 像素数据桥的技术参考 |
-| Azeroth Companion | 伴侣程序接任意 OpenAI 兼容接口，数据走 SavedVariables | 「任意 OpenAI 兼容接口」的参考；reload 通道不适合聊天 |
+| **Forever Translate** | 西、葡、俄、德、法常见词后面附英文提示；整句翻译要装开源的 Windows 桌面程序 | 不覆盖中文 |
+| **Dragoman** / **One World Translator** | 离线词典式翻译 | 只翻已知词条，不能翻任意整句 |
+| **LamboGuide** | 无限的 AI 攻略问答（配套辅助程序） | 不做聊天翻译 |
+| **Warchest Companion** | 每隔几秒读 `WoWChatLog.txt`，转发无限的交易频道 | 说明无限上至少部分聊天会写进日志。但 ForeverGuild 插件提醒「无限可能要等退出游戏才写入」，所以要实测 |
 
-**市场空白：** 无限上还没有「**AI 整句翻译成中文 + 中文到英文的回复助手 + 自带 key 且服务商不限**」的方案。已有的都是词典式插件，或者只面向西欧语言。
+**市场空白：** 无限上还没有「**副本内外都能用的 AI 整句翻译成中文 + 中文到英文的回复助手 + 免悬停双语名称 + 自带 key 且服务商不限**」的方案。
 
 ---
 
 ## 4. 推荐架构
 
 ```
-┌──────────────────────── 游戏内（Lua 插件 WildLinguist）────────────────────────┐
-│ A1 聊天链接附中文：[Thunderfury, …] → 后面附（雷霆之怒，逐风者的祝福之剑）     │
-│ A2 反查与插入：/wl 黑上 → Upper Blackrock Spire (UBRS)；物品/法术可插入链接   │
-│ A3 黑话词典：悬停解释 LFM / UBRS / ress / WB…（离线）                           │
-│ A4 快捷短语：分类菜单（组队/副本/交易/社交），点一下插入英文                    │
-│ A5 数据桥（可选）：把副本外的聊天编码成屏幕角落的色块                            │
-│ （鼠标提示和任务中文 → 交给 WoWeuCN Plus）                                      │
-└───────────────────────────────┬─────────────────────────────────────────────────┘
-          副本外：屏幕像素（单向、只读） │ 副本内：WoWChatLog.txt 或聊天框 OCR
-┌───────────────────────────────▼──── 伴侣程序（桌面，开源）──────────────────────┐
-│ B1 来源：像素解码 ／ 聊天日志 ／ OCR → (频道, 发言人, 原文)                    │
-│ B2 本地预处理：去重缓存、匹配官方名和黑话（完整中英对照表放在这里，SQLite）    │
-│ B3 LLM 适配层：OpenAI 兼容 ｜ Anthropic 原生   ← 用户自己的 key（系统钥匙串）  │
-│ B4 输出：透明置顶覆盖层（译文 + 原文对照）                                      │
-│ B5 回复助手：全局热键 → 输入中文 → 英文候选 + 回译 → 复制到剪贴板             │
-└─────────────────────────────────────────────────────────────────────────────────┘
-                                │ 用户自己按 Enter → Ctrl+V → Enter
-                                ▼
-                            游戏聊天框
+┌──────────────────────── 游戏内（Lua 插件 WildLinguist，零外部通信）──────────────┐
+│ A1 免悬停双语名称：拾取/掷骰/商人/任务奖励/拍卖行/专业/目标框体/地名             │
+│ A2 聊天链接附中文（副本外）：[Thunderfury, …] → 附（雷霆之怒，逐风者的祝福之剑） │
+│ A3 反查与插入：/wl 黑上 → Upper Blackrock Spire (UBRS)；物品/法术可插入链接     │
+│ A4 黑话词典：悬停解释 LFM / UBRS / ress / WB…（离线）                             │
+│ A5 快捷短语：分类菜单（组队/副本/交易/社交），点一下插入英文                      │
+│ （鼠标提示和任务中文 → WoWeuCN Plus）                                             │
+└──────────────────────────────────────────────────────────────────────────────────┘
+          ▲ 用户自己按 Enter → ⌘V → Enter                   │ 屏幕画面（系统录屏接口，只读）
+          │                                                 ▼
+┌─────────┴──────────────────────────── 伴侣程序（Tauri 2，开源）──────────────────┐
+│ B1 截取聊天框区域（ScreenCaptureKit / Windows.Graphics.Capture），画面变了才处理 │
+│ B2 本机识字（Apple Vision / Windows.Media.Ocr）→ 拆行 → 按时间戳去重             │
+│ B3 本地预处理：匹配官方名和黑话（完整中英对照表，SQLite）、缓存、跳过中文         │
+│ B4 LLM 适配层：OpenAI 兼容 ｜ Anthropic 原生   ← 用户自己的 key（系统钥匙串）    │
+│ B5 输出：透明置顶覆盖层（译文 + 原文对照）                                        │
+│ B6 回复助手：全局热键 → 输入中文 → 英文候选 + 回译 → 复制到剪贴板               │
+└──────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 4.1 官方中英对照数据
+插件和伴侣程序**之间没有任何通信**，两边各自独立工作。只装插件也有完整的离线功能。
 
-- **来源：无限客户端自己的 DB2 表**，enUS 和 zhCN 各一份，用 CASC 工具从客户端解析。因为国服同步上线，**无限新增的内容也有官方简中**。
-  - wago.tools 是否支持无限这个产品，待验证。
-  - NPC 名和任务文本是否在客户端数据里也待验证。WoWeuCN Plus 提到「客户端自带部分中文任务文本」。
-- **分两处存放：**
-  - **伴侣程序**里放完整的中英对照表（SQLite），用来给 AI 注入术语，没有体积压力。
-  - **插件**里只放 A1 和 A2 需要的部分：物品、法术、副本名，按需加载。无限只有 60 级以前的内容，物品量比正式服小得多，体积可控。
-- 仓库里放数据生成脚本（`tools/build-data`），每个补丁后重跑一遍，跟着客户端版本号走。WoWeuCN Plus 也是这么做的。
-- 为什么一定要双语，而不是把客户端整个改成中文：**队友说的都是英文名**，你需要两套名字同时出现，才能跟人沟通。
+### 4.1 免悬停双语名称（插件）
 
-### 4.2 游戏 → 伴侣的数据通道（副本内外分开处理）
+| 位置 | 显示 | 价值 | 备注 |
+|---|---|---|---|
+| 掷骰框（需求 / 贪婪） | 物品名下加中文 | **高**：有倒计时，没空悬停 | 副本内是否可改，待验证 |
+| 拾取窗口 | 同上 | 高 | |
+| 任务奖励选择 | 同上 | 高 | 任务文本本身由 WoWeuCN Plus 负责 |
+| 商人 / 拍卖行列表 | 同上 | 中 | 拍卖行可以加「用中文搜索」 |
+| 专业配方和材料 | 同上 | 中 | |
+| 目标框体 / 姓名板 | NPC 名加中文，例如 Ragnaros（拉格纳罗斯） | 中 | 副本内单位名是否加密，待验证 |
+| 地名（小地图、进入区域时的大字） | 英文 + 中文 | 中 | |
+| 聊天里的物品 / 法术链接 | 链接后附中文 | 高 | **只在副本外**有效；副本内由伴侣程序的覆盖层显示 |
 
-| 通道 | 副本外 | 副本内 | 实时性 | 结构化 | 难度 | 风险 | 建议 |
-|---|---|---|---|---|---|---|---|
-| **像素数据桥**（插件画色块，伴侣截屏解码） | ✅ | ❌ 插件读到的是加密值 | 好（10～30 Hz） | 是 | 中 | 低～中 | 副本外的主方案 |
-| **WoWChatLog.txt**（`/chatlog`） | ✅ | **可能可以**（客户端自己写文件，待验证） | **不确定**：旧帖说不是实时写入 | 半结构化 | 低 | 低 | **Phase 0 头号验证项**；如果实时又包含副本内聊天，可以全程只用它 |
-| **聊天框 OCR**（本地 OCR，或交给带视觉的模型） | ✅ | ✅ | 好 | 否 | 中高：字体、颜色、聊天框定位 | 低～中 | 副本内的备选，由用户自己开启 |
-| SavedVariables | — | — | 差（要 `/reload`） | 是 | 低 | 低 | 只用来同步设置和词典 |
-| 读进程内存 | — | — | — | — | — | **高** | **不做** |
+- 格式可选：「English（中文）」或「中文 / English」，默认双语，方便跟队友沟通。
+- 性能：只在界面打开时查表，不影响帧数。无限只有 60 级以前的内容，名称数据大概几 MB，内存很小。
 
-像素桥的实现要点：
-- 插件在屏幕角落画色块，每块 2×2 或 4×4 像素，每个通道只用 4～8 级来抗失真。
-- 数据帧结构：序号 + 长度 + 校验 + UTF-8 内容。
-- 通道是单向的，插件循环播放最近的消息，伴侣按序号去重。
-- 截屏在 Windows 上用 Windows Graphics Capture API。
+数据来源：
+- **无限客户端自己的 DB2 表**（enUS 和 zhCN 各一份），用 CASC 工具解析。国服同步上线，**无限新增的内容也有官方简中**。
+  - wago.tools 是否支持无限，待验证。
+  - NPC 名是否在客户端数据里，待验证。
+- 仓库里放数据生成脚本（`tools/build-data`），每个补丁后跟着客户端版本号重跑。
+- 伴侣程序里放同一份完整的中英对照表（SQLite），给 AI 注入术语用。
 
-OCR 的实现要点：
-- 让用户给聊天框框选一个区域。建议单独开一个「翻译用」聊天标签，只显示队伍和团队频道，用清晰的字体和较大字号。
-- 识别可以用 Windows 自带的 OCR（免费、本地），或者把截图发给支持视觉的模型（更准，但不是所有服务商都支持）。
+### 4.2 来话：屏幕识字流程（伴侣程序）
 
-### 4.3 伴侣 → 玩家
+1. **一次性设置**：
+   - 在游戏里单独开一个「翻译」聊天标签，只勾队伍、团队、密语、说话、公会。
+   - 打开聊天时间戳，字号调大，背景调深。
+   - 在伴侣程序里框选这个聊天框的位置。
+2. **截取**：每秒 2～5 次截这一小块区域，算画面指纹，没变化就跳过。区域很小，对游戏帧数基本没有影响。
+3. **识字**：
+   - Mac 用系统自带的 Vision 框架：本机运行、免费，能识别英文和多种欧洲语言，也能识别中文。
+   - Windows 用系统自带的 Windows.Media.Ocr。
+   - 识别置信度低时，可选把截图直接交给支持图片的模型。作者额度充足，可以默认开启。
+4. **拆行和去重**：按坐标拆行，靠时间戳和「最近已处理的行」去重，处理聊天滚动和淡出。
+5. **翻译和显示**：攒 300～500 ms 一批送去翻译，覆盖层显示「原文 / 译文」。物品名优先用官方对照表，不让 AI 自由发挥。
 
-插件没有实时的「收」通道，所以：
-- **看译文**：用透明、置顶、鼠标可穿透的覆盖窗口，贴在聊天框旁边。游戏要用「窗口化（全屏）」模式。
-- **发英文**：伴侣把译文放进剪贴板，**用户自己**按 Enter 打开聊天框，Ctrl+V 粘贴，再按 Enter 发送。在副本里也能用，因为发言的是玩家本人，不是插件。
-- **回复助手**是最简单的 AI 功能，**不需要任何数据通道**：按热键弹出输入框 → 输入中文 → 给出英文候选和回译 → 回车复制，焦点切回游戏。适合当第一个 AI 功能交付。
+待验证：
+- Vision 对魔兽聊天字体的识别准确率。
+- 覆盖层能不能盖在全屏模式的魔兽上面。不行的话游戏改用窗口化全屏，或者把覆盖层放在第二块屏幕上。
+
+### 4.3 去话：回复助手（伴侣程序）
+
+- 全局热键（例如 ⌥T）弹出输入框，用中文输入法输入 → 给出「正常版」「缩写版」两个英文候选，再附回译 → 回车复制，焦点切回游戏 → 你自己按 Enter、⌘V、Enter 发送。
+- 全程不往游戏里发任何按键，副本里同样能用。
+- 插件里的离线快捷短语（A5）作为不开伴侣程序时的备选。
 
 ---
 
-## 5. 多 AI 服务商兼容和 API key 管理
+## 5. 伴侣程序技术选型（macOS 优先，常驻 200 MB 以内）
 
-### 5.1 两种协议覆盖几乎所有服务商
+| 方案 | macOS | Windows | 中文输入法 | 截屏 / 识字 / 钥匙串 | 预估内存（Mac） | 结论 |
+|---|---|---|---|---|---|---|
+| **Tauri 2（Rust + 轻量 Web 界面）** | ✅ | ✅ | 网页控件，输入法完全正常 | Rust 可以直接调系统框架：objc2 系列绑定、screencapturekit、keyring；全局热键和剪贴板有官方插件 | **约 80～150 MB** | **推荐** |
+| Swift 原生（Mac）+ 以后另写 Windows 版 | ✅ 最好 | ❌ 要重写 | 完美 | 原生最顺手 | 约 40～80 MB | 内存最省，但两套代码 |
+| .NET + Avalonia | ✅ | ✅ | macOS 上的中文输入法支持一般 | 在 Mac 上调 Vision 和 ScreenCaptureKit 要自己做互操作，**不比 Rust 方便** | 约 80～150 MB | 不推荐 |
+| Electron | ✅ | ✅ | 正常 | 能做 | 200～400 MB | **超预算，不选** |
+| Python + Qt | ✅ | ✅ | 一般 | 能做 | 120～200 MB | 打包、签名麻烦，不选 |
+
+**200 MB 合理吗？合理。** Tauri 在 Mac 上的内存估算：
+
+| 组成 | 预估 |
+|---|---|
+| Rust 核心（截屏、调用识字、HTTP、SQLite 对照表） | 20～40 MB |
+| 覆盖层窗口（WKWebView 网页进程） | 30～60 MB |
+| 回复助手弹窗（和覆盖层共用网页进程，或者隐藏后复用） | 0～40 MB |
+| 设置窗口（只在打开时存在，关掉就释放） | 30～60 MB |
+| Vision 识字（临时占用） | 20～50 MB |
+| **常驻合计（不开设置窗口）** | **约 80～150 MB** |
+
+- Mac 的「活动监视器」里，网页进程是单独显示的，统计时要把它们加上。
+- Windows 上的 WebView2 基于 Chromium，内存接近 Electron，可能逼近 200 MB，到时候再优化。
+- 如果 Phase 0 实测 Mac 上超出预算，退路是改用 Swift 原生。
+
+---
+
+## 6. 多 AI 服务商兼容和 API key 管理
+
+### 6.1 两种协议覆盖几乎所有服务商
 
 | 协议 | 覆盖 |
 |---|---|
-| **OpenAI Chat Completions 兼容**（自定义 `base_url` + `model` + `key`） | OpenAI、DeepSeek、通义千问（DashScope 兼容模式）、Kimi（Moonshot）、智谱 GLM、Google Gemini（OpenAI 兼容端点）、OpenRouter、Groq、Mistral、xAI，以及本地的 Ollama、LM Studio |
-| **Anthropic Messages 原生** | Claude（默认推荐 `claude-haiku-5-5`）。走原生接口能用上 prompt caching 等特性 |
+| **OpenAI Chat Completions 兼容**（自定义 `base_url` + `model` + `key`） | OpenAI、DeepSeek、通义千问、Kimi、智谱 GLM、Google Gemini（OpenAI 兼容端点）、OpenRouter、Groq、Mistral、xAI，以及本地的 Ollama、LM Studio |
+| **Anthropic Messages 原生** | Claude（默认 `claude-haiku-5-5`） |
 
-- 设置界面：内置常用服务商的预设，再加一个「自定义 OpenAI 兼容」入口。
-- 实现：自己写一个薄适配层，每种协议就是一个 POST。也可以用现成库：Python 有 LiteLLM，TypeScript 有 Vercel AI SDK。
-- 「测试连接」按钮：发一句固定文本，显示延迟和返回结果。
-- 本地模型（Ollama）：零成本，聊天内容不出本机。
-- 如果副本内走 OCR 加视觉模型：需要服务商支持图片输入。不支持的话先用本地 OCR 转成文字。
+- 设置界面：内置常用服务商的预设，再加一个「自定义 OpenAI 兼容」入口；有「测试连接」按钮。
+- 「截图直接交给模型」需要服务商支持图片输入，不支持时自动退回本机识字。
 
-### 5.2 key 的存放
+### 6.2 key 的存放
 
-- **存进操作系统钥匙串**：Windows 凭据管理器、macOS 钥匙串。配置文件里只放服务商、模型、base_url。
+- **存进操作系统钥匙串**：macOS 钥匙串、Windows 凭据管理器。配置文件里只放服务商、模型、base_url。
 - 开发者可以用环境变量覆盖（例如 `WILDLINGUIST_API_KEY`）。
 - 仓库层面：`.gitignore` 排除本地配置，开启 GitHub secret scanning 的 push protection；日志里绝不打印 key。
 - key 只从用户电脑发到用户自己选的服务商，**伴侣程序不连任何我们自己的服务器**。
 
 ---
 
-## 6. 翻译质量设计
+## 7. 翻译质量设计
 
 1. **按需注入术语表**：先在本地匹配消息里出现的官方名和黑话，只把命中的那几条对照放进 prompt。
-2. **中英双向的「60 级时代黑话对照表」**是本项目独有的核心资产（社区可以贡献，无限的新内容会带来新黑话）：
+2. **中英双向的「60 级时代黑话对照表」**（社区可以贡献）：
 
    | 国服说法 | 美服说法 |
    |---|---|
@@ -197,92 +239,77 @@ OCR 的实现要点：
    | 没蓝了 | oom |
    | 毕业装 | BiS |
 
-3. **上下文**：把同一频道的最近几句一起发给模型。
+3. **上下文**：把同一频道的最近几句一起发给模型。识字结果难免有错字，模型结合上下文能自动纠正。
 4. **系统提示要点**：
-   - 说明这是「魔兽世界：无限（60 级原版艾泽拉斯）」美服的聊天。
+   - 说明这是「魔兽世界：无限（60 级原版艾泽拉斯）」美服的聊天，文本来自屏幕识字，可能有错字。
    - 物品名、玩家名、数字原样保留。
    - 任何语言都译成中文，用国服术语，简短。
-   - 回复方向给「正常版」和「缩写版」两个候选，再附回译。
-5. **少调 AI**：
-   - 本地 LRU 缓存（交易频道刷屏的重复率很高）。
-   - 已经是中文、纯表情、`ty` / `gg` 这类消息走本地词典。
-   - 每 300～500 ms 攒一批一起翻。
-6. 覆盖层里**永远显示原文和译文对照**。
+5. 覆盖层里**永远显示原文和译文对照**。
 
 ---
 
-## 7. 成本估算（Haiku 5.5）
+## 8. 成本
 
-定价（Anthropic 一方 API，≤100K token 的请求）：输入 $0.10 / 百万 token，输出 $0.50 / 百万 token。以官方定价页为准。
+作者自用时成本不是问题（每月有 API 额度），可以全频道翻译、带更多上下文、默认开启截图直接交给模型。
 
-假设很活跃：每小时翻译 600 句，每句约 60 token 原文、40 token 译文，系统提示加术语约 2,000 token。
-
-| 方式 | 输入 | 输出 | 每小时 |
-|---|---|---|---|
-| 一句一请求、不缓存 | 600 × 2,060 ≈ 124 万 token → $0.12 | 2.4 万 token → $0.012 | **≈ $0.14** |
-| 10 句一批 | 60 × 2,000 + 3.6 万 ≈ 15.6 万 token → $0.016 | $0.012 | **≈ $0.03** |
-
-每天玩 3 小时，一个月大约 **$3～13**。只翻队伍、团队、密语频道，不翻交易和综合频道，成本还能再降一个数量级。
-
-如果副本内用截图加视觉模型：一张聊天框截图大约几百 token，只在聊天框有变化时才发。成本同样在每小时几美分到一毛的量级（待实测）。
+给开源用户参考：Haiku 5.5 的定价是输入 $0.10 / 百万 token、输出 $0.50 / 百万 token（≤100K token 的请求；以官方定价页为准）。按每小时翻译 600 句估算，**每小时约 $0.03～0.14**。截图直接交给模型时，每张聊天框截图大约几百 token，只在画面变化时才发。仍然提供缓存、按频道开关、本地模型等省钱选项。
 
 ---
 
-## 8. 风险清单
+## 9. 风险清单
 
 | 风险 | 应对 |
 |---|---|
-| 暴雪条款 | 只看不动：不读内存、不发按键、不自动发言；README 写清楚原理；把像素桥、OCR、覆盖层都做成可选 |
-| **副本内的聊天读取** | 暴雪让副本内聊天对插件加密，是为了防止插件自动处理战斗沟通。我们的伴侣程序只是给人看翻译，不做任何自动化，但用 OCR 读副本聊天仍然是在规则的灰色地带。**默认关闭，由用户自己决定是否开启，并给出风险说明** |
-| 无限刚上线（2026-11-04），API 变动快 | 只用稳定 API；按客户端版本号做兼容检查；每个补丁跑回归 |
+| 封号 | 见 §2.3：只做第 0、1 级；README 写清楚原理；**不读内存、不读进程、不发按键、不自动发言、插件和伴侣程序之间不通信** |
+| 无限刚上线（2026-11-04），API 变动快 | 插件只用稳定 API，按客户端版本号做兼容检查，每个补丁跑回归 |
+| 识字不准 | 聊天框设置指引（字号、背景、单独标签）；低置信度时把截图交给模型；原文对照 |
+| 覆盖层盖不住全屏游戏 | 窗口化全屏，或者第二块屏幕 |
 | 数据随补丁过期 | 数据生成脚本加 CI，按版本号发布 |
-| 和 WoWeuCN Plus 冲突 | 检测到它已加载，就不往鼠标提示里加中文名，只做聊天相关功能 |
-| 隐私 | 按频道开关（密语默认询问）；README 说明会把哪些文本发给你选的服务商；提供本地模型选项 |
-| 机翻错误 | 原文对照；回复给回译；术语表兜底 |
+| 和 WoWeuCN Plus 冲突 | 检测到它已加载就不动鼠标提示 |
+| 隐私 | 按频道开关；README 说明会把哪些文本发给你选的服务商；提供本地模型选项 |
+| macOS 权限 | 首次运行引导用户授予「屏幕录制」权限，说明用途 |
 
 ---
 
-## 9. 路线图
+## 10. 路线图
 
-**Phase 0：在无限客户端上做技术验证（1～2 周）**
-1. 实测哪些场景聊天会变成加密值：开放世界、地下城、团本、战场；副本内战斗和非战斗分开测。
-2. 实测 `WoWChatLog.txt`：写入延迟多少；**副本内的队伍和团队聊天有没有写进去**。
-3. 聊天框 OCR 原型：识别准确率、延迟、在不同 UI 缩放下的表现。
-4. 像素桥原型：解码正确率和吞吐。
-5. 数据管线原型：从无限客户端导出 enUS 和 zhCN 的物品、法术、副本表，查无限新内容的 zhCN 覆盖率。
-6. 和 WoWeuCN Plus 一起装，确认没有冲突。
+**Phase 0：技术验证（1～2 周，需要在作者的 Mac 上运行游戏）**
+1. **识字原型**：ScreenCaptureKit 截聊天框 + Vision 识字，测准确率和延迟，覆盖开放世界、地下城、团本和战斗中。
+2. **Tauri 内存实测**：一个空壳程序加覆盖层加热键弹窗，确认 Mac 上常驻在 200 MB 以内。
+3. **覆盖层**：测透明、置顶、鼠标穿透，能否盖在全屏和窗口化全屏的魔兽上。
+4. **插件侧**：测副本内掷骰框、拾取窗口、姓名板能不能加中文；测和 WoWeuCN Plus 一起装有没有冲突。
+5. **数据管线**：从无限客户端导出 enUS 和 zhCN 的物品、法术、副本、区域表，查无限新内容的 zhCN 覆盖率。
+6. （可选）`WoWChatLog.txt` 多久写入一次，仅作参考。
 
 **Phase 1：纯插件版（不需要 AI，可以发 CurseForge / Wago）**
-- A1 聊天链接附中文，A2 反查和插入链接，A3 60 级时代黑话词典，A4 快捷短语。
-- 验收：在无限英文客户端里，`/wl 雷霆之怒` 能插入链接；聊天里的物品链接后面显示国服名；鼠标悬停 UBRS 能看到「黑石塔上层」。
+- A1 免悬停双语名称，A2 聊天链接附中文，A3 反查和插入链接，A4 黑话词典，A5 快捷短语。
+- 验收：掷骰框和拾取窗口能直接看到国服名；`/wl 雷霆之怒` 能插入链接；鼠标悬停 UBRS 能看到「黑石塔上层」。
 
-**Phase 2：伴侣程序（自带 key）**
-- 2a 回复助手：热键 → 中译英 → 剪贴板。不需要数据通道，最快能交付。
-- 2b 副本外来话翻译：像素桥 → 覆盖层。
-- 2c 副本内来话翻译：聊天日志或 OCR（按 Phase 0 的结果二选一）。
-- 多服务商设置页、钥匙串存储、测试连接按钮。
+**Phase 2：伴侣程序（macOS 先行）**
+- 2a 回复助手：热键 → 中译英 → 剪贴板。
+- 2b 来话翻译：屏幕识字 → AI → 覆盖层，副本内外通用。
+- 多服务商设置页、钥匙串存储、测试连接、屏幕录制权限引导。
 
-**Phase 3：打磨**
-- 社区维护的黑话词典、按频道的策略、本地模型一键配置。
+**Phase 3：打磨和扩展**
+- Windows 版、社区维护的黑话词典、本地模型一键配置。
 
 ---
 
-## 10. 需要你拍板的决定
+## 11. 还需要拍板的决定
 
-1. **伴侣程序技术栈**
-   - **Tauri**（Rust + Web 界面）：安装包小，覆盖层和截屏都有成熟方案。**推荐。**
-   - **C# / .NET**：只做 Windows 的话最省事，屏幕捕获、Windows 自带 OCR 和覆盖窗口都最顺手。
-   - **Python**：原型最快，但打包分发和覆盖层体验差一些。
-2. **首发平台**：只做 Windows 吗？
-3. **副本内的聊天**：Phase 0 之后，如果聊天日志不能实时，要不要提供 OCR（默认关闭，用户自己开启）？
-4. **鼠标提示**：直接让用户配合 WoWeuCN Plus 使用（推荐），还是我们自己也做一份？
+1. **Phase 0 的实测需要在你的 Mac 上跑游戏。** 我可以先把识字原型、Tauri 空壳、插件测试代码写好，你在本机运行，把结果（截图、数字）发回来。
+2. **双语名称的默认格式**：「English（中文）」还是「中文 / English」？
+3. **第一个交付物**：先做纯插件（Phase 1，直接解决「看不懂物品名」），还是先做回复助手（Phase 2a）？
 
 ---
 
 ## 参考来源
 
-- 魔兽世界：无限：[World of Warcraft: Forever goes live globally November 4（暴雪）](https://worldofwarcraft.blizzard.com/en-us/news/24315820/world-of-warcraft-forever-goes-live-globally-november-4)；[Carve a New Path with World of Warcraft: Forever（暴雪）](https://worldofwarcraft.blizzard.com/news/24302093/)；[World of Warcraft: Forever（wiki）](https://warcraft.wiki.gg/wiki/WoW_Forever)；[《魔兽世界：无限》全球上线（凤凰网）](https://tech.ifeng.com/c/8xnYs1xxOBM)；[17173 专访：「无限」是魔兽的第三条路](https://news.17173.com/content/09132026/164426360.shtml)
-- 无限的插件限制：[WoW Forever Addon Restrictions](https://wowforevertierlist.com/addons/restrictions)；[WoW Forever Addon Development Guide: Interface 16001](https://wowforeverguides.com/addons/developers)；[Patch 1.60.1 API changes](https://warcraft.wiki.gg/wiki/Patch_1.60.1/API_changes)；[Secret Values](https://warcraft.wiki.gg/wiki/Secret_Values)；[Midnight Alpha Addon API Changes（PDF）](https://upload3.inven.co.kr/upload/2025/10/04/bbs/MidnightPublicAlphaAddonAPIChanges.pdf)；[Combat Philosophy and Addon Disarmament in Midnight（暴雪）](https://news.blizzard.com/en-us/article/24246290/combat-philosophy-and-addon-disarmament-in-midnight)
+- 魔兽世界：无限：[World of Warcraft: Forever goes live globally November 4（暴雪）](https://worldofwarcraft.blizzard.com/en-us/news/24315820/world-of-warcraft-forever-goes-live-globally-november-4)；[Carve a New Path with World of Warcraft: Forever（暴雪）](https://worldofwarcraft.blizzard.com/news/24302093/)；[World of Warcraft: Forever（wiki）](https://warcraft.wiki.gg/wiki/WoW_Forever)；[《魔兽世界：无限》全球上线（凤凰网）](https://tech.ifeng.com/c/8xnYs1xxOBM)
+- 无限的插件限制：[WoW Forever Addon Restrictions](https://wowforevertierlist.com/addons/restrictions)；[WoW Forever Addon Development Guide: Interface 16001](https://wowforeverguides.com/addons/developers)；[Patch 1.60.1 API changes](https://warcraft.wiki.gg/wiki/Patch_1.60.1/API_changes)；[Secret Values](https://warcraft.wiki.gg/wiki/Secret_Values)；[Combat Philosophy and Addon Disarmament in Midnight（暴雪）](https://news.blizzard.com/en-us/article/24246290/combat-philosophy-and-addon-disarmament-in-midnight)
+- 暴雪对游戏外实时工具的态度：[Combat log changes with patch 10.2 — measures to prevent out-of-game overlays（Wowhead）](https://pt.wowhead.com/pt/news/combat-log-changes-with-patch-10-2-measures-to-prevent-out-of-game-overlays-335813)；[Blizzard says they'll crack down on combat overlays（PC Gamer）](https://www.pcgamer.com/wows-ui-arms-race-rages-on-as-blizzard-says-theyll-crack-down-on-sparkly-new-combat-overlays)；[Mein-MMO](https://mein-mmo.de/en/wow-has-introduced-a-nasty-trick-against-many-addons-and-programs,1057395)
+- 聊天日志：[Warchest Companion（读无限的 WoWChatLog.txt）](https://github.com/spifft/warchest-companion)；[ForeverGuild（无限可能退出时才写入）](https://github.com/pacco971/ForeverGuild)；[LoggingChat](https://warcraft.wiki.gg/wiki/API_LoggingChat)
 - 无限上的同类插件：[WoWeuCN Plus](https://www.curseforge.com/wow/addons/woweucn-plus)；[AzerLingo](https://www.curseforge.com/wow/addons/azerlingo)；[Forever Translate](https://www.curseforge.com/wow/addons/forever-translate)；[Dragoman](https://www.curseforge.com/wow/addons/dragoman)；[One World Translator](https://www.curseforge.com/wow/addons/one-world-translator)；[LamboGuide](https://www.curseforge.com/wow/addons/lamboguide)
-- 技术参考：[Parley](https://www.curseforge.com/wow/addons/parley)（[GitHub](https://github.com/Duhlude/parley/releases)）；[BabelChat](https://www.curseforge.com/wow/addons/babelchat)；[Azeroth Companion](https://awesome.ecosyste.ms/projects/github.com%2Fnardo86%2Fazeroth-companion)；[AzerothLM](https://github.com/chefm4tt/AzerothLM)
-- 聊天日志：[MACRO chatlog](https://warcraft.wiki.gg/wiki/MACRO_chatlog)；[WoWInterface：/chatlog 非实时](https://wowinterface.com/forums/showpost.php?p=9736&postcount=7)
+- 技术参考：[Parley](https://www.curseforge.com/wow/addons/parley)；[BabelChat](https://www.curseforge.com/wow/addons/babelchat)；[Azeroth Companion](https://awesome.ecosyste.ms/projects/github.com%2Fnardo86%2Fazeroth-companion)
+- Mac 支持：[World of Warcraft functionality on Macs](https://warcraft.wiki.gg/wiki/World_of_Warcraft_functionality_on_Macs)；[Mac-ever（为 Apple Silicon 上的无限做的插件）](https://www.curseforge.com/wow/addons/mac-ever)
+- Tauri 内存：[tauri-apps/tauri#5889](https://github.com/tauri-apps/tauri/issues/5889)；[Tauri vs Electron 实测（DEV）](https://dev.to/gethopp/tauri-vs-electron-performance-bundle-size-and-the-real-trade-offs-1el4)
