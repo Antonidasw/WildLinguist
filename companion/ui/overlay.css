@@ -49,6 +49,8 @@ body.locked #bar { display: none; }
   cursor: pointer;
 }
 #bar button:hover { background: rgba(255, 255, 255, 0.22); }
+#bar button:disabled { opacity: 0.35; cursor: default; }
+#bar button:disabled:hover { background: rgba(255, 255, 255, 0.1); }
 
 #status {
   font-size: 12px;
@@ -83,6 +85,21 @@ body.locked #bar { display: none; }
 .orig .who { color: #d6c38a; }
 body.no-original .orig { display: none; }
 .zh .who { color: #d6c38a; }
+
+/* AI 辅助: the message as it is, and under it what it means. */
+body .line.assist .orig {
+  display: block;
+  font-size: var(--size);
+  color: #eceef2;
+  line-height: 1.35;
+}
+.line.assist .note {
+  font-size: calc(var(--size) * 0.88);
+  line-height: 1.4;
+  color: #9cc7f0;
+  word-break: break-word;
+}
+.line.assist .note::before { content: "→ "; color: #6f8fb0; }
 body:not(.no-original) .line:not(.as-is) .zh .who { display: none; }
 .line.hit {
   padding-left: 8px;
@@ -114,6 +131,94 @@ body:not(.no-original) .line:not(.as-is) .zh .who { display: none; }
   font-size: 12px;
   color: #9aa1ad;
 }
+body.lookup #empty { inset: 82px 16px auto; }
 body.locked #empty, body.has-lines #empty { display: none; }
+
+/* 词典辅助: a box to look words up in, instead of chat. */
+#lookup, #results { display: none; }
+body.lookup #lines { display: none; }
+body.lookup #lookup { display: block; padding: 7px 8px 2px; }
+#query {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: var(--size);
+  color: #f2f2f2;
+  background: rgba(0, 0, 0, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  padding: 5px 9px;
+  outline: none;
+  user-select: text;
+}
+#query:focus { border-color: rgba(156, 199, 240, 0.75); }
+#query::placeholder { color: #80879a; }
+body.lookup #results {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  padding: 6px 6px 8px;
+  scrollbar-width: thin;
+}
+.entry {
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.entry:hover { background: rgba(255, 255, 255, 0.08); }
+.entry .head { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.entry .en { font-size: var(--size); font-weight: 600; color: #fff; word-break: break-word; }
+.entry .meaning {
+  margin-top: 1px;
+  font-size: calc(var(--size) * 0.92);
+  line-height: 1.45;
+  color: #e3e6ea;
+  white-space: pre-line;
+  word-break: break-word;
+}
+.entry .note { font-size: calc(var(--size) * 0.76); color: #9aa1ad; }
+.entry.brief .en { flex: none; font-weight: 500; font-size: calc(var(--size) * 0.9); }
+.entry.brief .meaning {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: calc(var(--size) * 0.84);
+  color: #aab0bb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entry.copied .head::after {
+  content: "已复制英文 ✓";
+  margin-left: auto;
+  font-size: 11px;
+  color: #8fd18f;
+}
+.kind {
+  flex: none;
+  align-self: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 16px;
+  text-shadow: none;
+  color: #dfe2e8;
+  background: rgba(255, 255, 255, 0.16);
+}
+.kind.slang { color: #201a08; background: #f0be46; }
+.kind.item, .kind.spell, .kind.npc, .kind.zone, .kind.name { color: #0d1a2a; background: #9cc7f0; }
+mark { color: inherit; background: rgba(240, 190, 70, 0.4); border-radius: 2px; }
+.more {
+  margin: 6px 6px 2px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 11px;
+  color: #9aa1ad;
+}
+.more:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+.none { padding: 6px; font-size: 12px; color: #c9ccd4; }
 
 .hidden { display: none !important; }

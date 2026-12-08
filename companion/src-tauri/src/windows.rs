@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-use crate::config::{Overlay, Region};
+use crate::config::{Overlay, Region, Settings};
 use crate::Shared;
 
 pub const REPLY: &str = "reply";
@@ -95,7 +95,7 @@ pub fn open_settings(app: &AppHandle) {
 }
 
 fn reading_chat(app: &AppHandle) -> bool {
-    app.try_state::<Arc<Shared>>().is_some_and(|shared| shared.is_translating())
+    app.try_state::<Arc<Shared>>().is_some_and(|shared| shared.reading_chat())
 }
 
 /// On Windows, leaves the settings window out of screen captures, ours and
@@ -218,11 +218,12 @@ fn default_overlay_position(app: &AppHandle, settings: &Overlay) -> (f64, f64) {
     }
 }
 
-pub fn open_overlay(app: &AppHandle, settings: &Overlay) -> Result<WebviewWindow, String> {
+pub fn open_overlay(app: &AppHandle, all: &Settings) -> Result<WebviewWindow, String> {
     if let Some(window) = app.get_webview_window(OVERLAY) {
         let _ = window.show();
         return Ok(window);
     }
+    let settings = &all.overlay;
     let (x, y) = match (settings.x, settings.y) {
         (Some(x), Some(y)) => (x, y),
         _ => default_overlay_position(app, settings),
@@ -244,14 +245,22 @@ pub fn open_overlay(app: &AppHandle, settings: &Overlay) -> Result<WebviewWindow
         .content_protected(cfg!(windows))
         .build()
         .map_err(|e| e.to_string())?;
-    apply_overlay(&window, settings);
+    apply_overlay(&window, all);
     float_over_full_screen(&window);
     Ok(window)
 }
 
-pub fn apply_overlay(window: &WebviewWindow, settings: &Overlay) {
-    let _ = window.set_ignore_cursor_events(settings.locked);
-    let _ = window.set_resizable(!settings.locked);
+pub fn apply_overlay(window: &WebviewWindow, settings: &Settings) {
+    let locked = settings.overlay_locked();
+    let _ = window.set_ignore_cursor_events(locked);
+    let _ = window.set_resizable(!locked);
+}
+
+/// Brings the overlay forward and puts the cursor in its lookup box.
+pub fn focus_lookup(window: &WebviewWindow) {
+    let _ = window.show();
+    let _ = window.set_focus();
+    let _ = window.emit_to(OVERLAY, "lookup-focus", ());
 }
 
 pub fn close_overlay(app: &AppHandle) {

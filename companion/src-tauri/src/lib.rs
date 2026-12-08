@@ -6,6 +6,7 @@
 mod capture;
 mod chatlines;
 mod config;
+mod dictionary;
 mod glossary;
 mod keywords;
 mod pipeline;
@@ -103,8 +104,14 @@ impl Shared {
         Ok(result)
     }
 
+    /// On: chat is read, or in 词典辅助 the lookup box is open.
     pub fn is_translating(&self) -> bool {
         self.translating.load(Ordering::SeqCst)
+    }
+
+    /// Whether chat is being read off the screen right now.
+    pub fn reading_chat(&self) -> bool {
+        self.is_translating() && self.settings().reads_chat()
     }
 
     fn api_key(&self, provider: &str) -> Option<String> {
@@ -248,27 +255,46 @@ fn on_hotkey(app: &AppHandle, shortcut: &Shortcut) {
     } else if pause {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            let on = !shared.is_translating();
+            let on = if shared.settings().reads_chat() {
+                !shared.is_translating()
+            } else {
+                // 词典辅助: opens the lookup box, or brings it forward; closes
+                // it if the player is typing in it.
+                let typing = app.get_webview_window(windows::OVERLAY).is_some_and(|w| w.is_focused().unwrap_or(false));
+                !(shared.is_translating() && typing)
+            };
             set_translating(&app, &shared, on);
         });
     }
 }
 
-/// Starts or stops incoming translation.
+/// Starts or stops incoming translation; in 词典辅助, opens or closes the
+/// lookup box.
 pub fn set_translating(app: &AppHandle, shared: &Shared, on: bool) {
     let mut on = on;
+    let settings = shared.settings();
+    let lookup = !settings.reads_chat();
     if on {
-        let settings = shared.settings();
-        if !settings.regions.iter().any(|r| r.enabled) {
+        if !lookup && !settings.regions.iter().any(|r| r.enabled) {
             emit_status(app, "还没有框选翻译区域：点菜单栏图标 →「框选翻译区域」。", "error");
             windows::open_settings(app);
             on = false;
-        } else if let Err(e) = windows::open_overlay(app, &settings.overlay) {
-            emit_status(app, &format!("覆盖层打不开：{e}"), "error");
+        } else {
+            match windows::open_overlay(app, &settings) {
+                Ok(window) if lookup => {
+                    dictionary::warm_up();
+                    windows::focus_lookup(&window);
+                }
+                Ok(_) => {}
+                Err(e) => emit_status(app, &format!("覆盖层打不开：{e}"), "error"),
+            }
         }
+    } else if lookup {
+        // A closed lookup box has nothing to show.
+        windows::close_overlay(app);
     }
     shared.translating.store(on, Ordering::SeqCst);
-    windows::protect_settings(app, on);
+    windows::protect_settings(app, on && !lookup);
     shared.wake.notify_waiters();
     update_tray(shared);
     let _ = app.emit("translating-changed", on);
@@ -292,8 +318,11 @@ fn update_tray(shared: &Shared) {
             format!("回复助手（{}）", hotkey_label(&settings.reply_hotkey))
         };
         let _ = items.reply.set_text(reply);
+        let _ = items.translate.set_text(if settings.reads_chat() { "翻译聊天" } else { "查词" });
         let _ = items.translate.set_checked(shared.is_translating());
-        let _ = items.lock.set_checked(settings.overlay.locked);
+        // The lookup box has to take clicks and typing.
+        let _ = items.lock.set_enabled(settings.reads_chat());
+        let _ = items.lock.set_checked(settings.overlay_locked());
         for (item, (id, _)) in items.modes.iter().zip(config::MODES) {
             let _ = item.set_checked(settings.mode == id);
         }
@@ -382,7 +411,7 @@ fn build_tray(app: &AppHandle, shared: &Shared) -> tauri::Result<()> {
 fn set_overlay_locked(app: &AppHandle, shared: &Shared, locked: bool) -> Result<(), String> {
     shared.update(|s| s.overlay.locked = locked)?;
     if let Some(window) = app.get_webview_window(windows::OVERLAY) {
-        windows::apply_overlay(&window, &shared.settings().overlay);
+        windows::apply_overlay(&window, &shared.settings());
     }
     update_tray(shared);
     changed(app, shared);
@@ -391,9 +420,24 @@ fn set_overlay_locked(app: &AppHandle, shared: &Shared, locked: bool) -> Result<
 
 fn change_mode(app: &AppHandle, shared: &Shared, mode: &str) -> Result<(), String> {
     shared.update(|s| s.mode = mode.to_string())?;
+    mode_changed(app, shared);
     update_tray(shared);
     changed(app, shared);
     Ok(())
+}
+
+/// After the mode may have changed: the overlay takes clicks as a lookup box,
+/// and chat is read, or not.
+fn mode_changed(app: &AppHandle, shared: &Shared) {
+    let settings = shared.settings();
+    if let Some(window) = app.get_webview_window(windows::OVERLAY) {
+        windows::apply_overlay(&window, &settings);
+    }
+    if shared.is_translating() && !settings.reads_chat() {
+        dictionary::warm_up();
+    }
+    windows::protect_settings(app, shared.reading_chat());
+    shared.wake.notify_waiters();
 }
 
 /// The overlay was moved or resized: remember where, once dragging stops.
@@ -448,9 +492,7 @@ async fn save_settings(app: AppHandle, shared: State<'_>, settings: Settings) ->
     if hotkeys_changed {
         register_hotkeys(&app, &shared);
     }
-    if let Some(window) = app.get_webview_window(windows::OVERLAY) {
-        windows::apply_overlay(&window, &shared.settings().overlay);
-    }
+    mode_changed(&app, &shared);
     update_tray(&shared);
     changed(&app, &shared);
     Ok(state_view(&shared))
@@ -638,7 +680,7 @@ async fn preview_region(app: AppHandle, shared: State<'_>, id: String) -> Result
     // On Windows the settings window is in captures unless chat is being
     // read (see protect_settings): keep it out of this one, in case it
     // covers the region.
-    let hide = cfg!(windows) && !shared.is_translating();
+    let hide = cfg!(windows) && !shared.reading_chat();
     if hide {
         windows::protect_settings(&app, true);
         // Time for the screen to be drawn without it.
@@ -646,7 +688,7 @@ async fn preview_region(app: AppHandle, shared: State<'_>, id: String) -> Result
     }
     let lines = pipeline::preview(&shared, &region).await;
     if hide {
-        windows::protect_settings(&app, shared.is_translating());
+        windows::protect_settings(&app, shared.reading_chat());
     }
     lines
 }
@@ -673,6 +715,12 @@ async fn close_overlay(app: AppHandle, shared: State<'_>) -> Result<(), String> 
 #[tauri::command]
 fn set_overlay_lock(app: AppHandle, shared: State<'_>, locked: bool) -> Result<(), String> {
     set_overlay_locked(&app, &shared, locked)
+}
+
+/// Looks up a word typed in the overlay (词典辅助). No AI.
+#[tauri::command]
+async fn lookup(query: String) -> Vec<dictionary::Entry> {
+    dictionary::lookup(&query)
 }
 
 #[tauri::command]
@@ -791,6 +839,7 @@ pub fn run() {
             close_overlay,
             set_overlay_lock,
             set_mode,
+            lookup,
             get_usage,
             request_permission,
             open_link,

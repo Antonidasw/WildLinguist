@@ -105,7 +105,8 @@ pub fn warm_up() {
     });
 }
 
-fn name_rows() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+/// (kind, English, Chinese) for each name in data/names.tsv.
+pub(crate) fn name_rows() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
     NAMES.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).filter_map(|line| {
         let mut parts = line.splitn(3, '\t');
         Some((parts.next()?, parts.next()?, parts.next()?))
@@ -196,7 +197,7 @@ fn build_glossary() -> Glossary {
 
 /// "Thunderfury, Blessed Blade of the Windseeker" → "thunderfury blessed blade
 /// of the windseeker": the words a chat message would have.
-fn phrase_key(name: &str) -> String {
+pub(crate) fn phrase_key(name: &str) -> String {
     words(name).into_iter().map(|t| t.lower).collect::<Vec<_>>().join(" ")
 }
 
@@ -325,7 +326,7 @@ pub fn is_cjk(c: char) -> bool {
         | 0x3000..=0x303F | 0xFF00..=0xFFEF)
 }
 
-fn without_possessive(word: &str) -> Option<&str> {
+pub(crate) fn without_possessive(word: &str) -> Option<&str> {
     let lower = word.to_lowercase();
     for suffix in ["'s", "’s"] {
         if lower.ends_with(suffix) && word.len() > suffix.len() {
@@ -398,6 +399,59 @@ impl Glossary {
         }
         None
     }
+}
+
+/// A slang entry as the lookup (词典辅助) shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SlangView {
+    pub en: String,
+    pub zh: String,
+    /// The English in full ("Upper Blackrock Spire"), or "".
+    pub full: &'static str,
+    pub other_zh: Vec<&'static str>,
+}
+
+impl Slang {
+    /// `typed` fills in the number of a form such as LF#M.
+    fn view(&self, typed: &str) -> SlangView {
+        let digits: String = typed.chars().filter(char::is_ascii_digit).collect();
+        let first = self.forms.first().map(|f| f.trim_start_matches('=')).unwrap_or(typed);
+        SlangView {
+            en: first.replace('#', &digits),
+            zh: self.zh.replace('#', &digits),
+            full: self.full,
+            other_zh: self.other_zh.clone(),
+        }
+    }
+}
+
+/// The slang a word or phrase typed in the lookup is. Case does not matter
+/// here: "ah" finds AH, the auction house.
+pub fn slang_lookup(text: &str) -> Option<SlangView> {
+    let glossary = glossary();
+    let slang = &glossary.slang;
+    glossary
+        .slang_for(text)
+        .or_else(|| slang.exact.iter().find(|(form, _)| form.eq_ignore_ascii_case(text)).map(|(_, &i)| &slang.entries[i]))
+        .map(|entry| entry.view(text))
+}
+
+/// Slang whose Chinese is this, then slang whose Chinese has it in it.
+pub fn slang_by_chinese(text: &str, limit: usize) -> Vec<SlangView> {
+    let slang = &glossary().slang;
+    let chinese = |entry: &Slang| -> Vec<&'static str> {
+        entry.zh.split('/').map(str::trim).chain(entry.other_zh.iter().copied()).filter(|z| !z.is_empty()).collect()
+    };
+    let numbered = |entry: &Slang| entry.zh.contains('#') || entry.forms.iter().all(|f| f.contains('#'));
+    let mut found: Vec<&Slang> = slang.entries.iter().filter(|e| !numbered(e) && chinese(e).contains(&text)).collect();
+    if text.chars().count() >= 2 {
+        for entry in &slang.entries {
+            if !numbered(entry) && !found.iter().any(|f| std::ptr::eq(*f, entry)) && chinese(entry).iter().any(|z| z.contains(text)) {
+                found.push(entry);
+            }
+        }
+    }
+    found.into_iter().take(limit).map(|entry| entry.view("")).collect()
 }
 
 /// Chinese for the names and slang in an English chat message. At most

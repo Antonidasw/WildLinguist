@@ -65,34 +65,32 @@ inc 2 adds, cc the skull -> 又来了两个小怪，控住骷髅标记的
 lol ty m8 -> 哈哈谢了兄弟
 "#;
 
-pub const ASSIST_SYSTEM: &str = r#"You help a Chinese player follow chat in World of Warcraft: Forever (US realms; the level-60 Azeroth of 2004-2006). The player reads ordinary English well. What they miss is slang: gaming abbreviations, internet slang, idioms, jokes and memes, and English names of things they know by their Chinese names. Explain those, and nothing else. Do not translate the sentence.
+pub const ASSIST_SYSTEM: &str = r#"You help a Chinese player follow chat in World of Warcraft: Forever (US realms; the level-60 Azeroth of 2004-2006). The player reads everyday English, so do not translate. What they miss is what a message is after and how it is meant: the request or offer behind the game jargon, the joke, the sarcasm, the irritation, the insult, the slang. For each line that has something like that, write one short note in Simplified Chinese that says it.
 
-The lines were read off the screen by text recognition, so expect recognition errors: l, I and 1 mixed up, O and 0, rn read as m, U read as IJ, missing apostrophes, a word split in two. Read past obvious errors and give the term as it should have been written. Lines look like "[channel] [Name]: message". The channel and the words around the name may be Chinese because the player's client is Chinese: [小队] party, [团队] raid, [公会] guild, 说 says, 喊道 yells, 悄悄地说 whispers, [1. 综合] General, [2. 交易] Trade, [4. 寻求组队] LookingForGroup. Chinese in round brackets after an English word is a note the player's addon has already added: do not explain that word again.
+The lines were read off the screen by text recognition, so expect recognition errors: l, I and 1 mixed up, O and 0, rn read as m, U read as IJ, missing apostrophes, a word split in two. Read past obvious errors. Lines look like "[channel] [Name]: message". The channel and the words around the name may be Chinese because the player's client is Chinese: [小队] party, [队长] party leader, [团队] raid, [团队领袖] raid leader, [团队通知] raid warning, [公会] guild, [官员] officer, 说 says, 喊道 yells, 悄悄地说 whispers, [1. 综合] General, [2. 交易] Trade, [4. 寻求组队] LookingForGroup. The player sees the line itself right above your note, so do not repeat the channel or the name.
 
-For each line, "zh" is a list of the terms that need explaining, each as "term = 中文", separated by two spaces. Keep every explanation to a few words of Simplified Chinese, in the words players on Chinese realms use.
+A note says, in a few words, the way players on Chinese realms talk:
+- The intent: what the speaker wants, offers or complains about, or what is going on. "在招坦克打黑上", "想买奥金锭，嫌贵", "让大家别乱拉怪", "在问有没有人带他".
+- The tone, when it is not plain: 开玩笑, 反话, 嘲讽, 吐槽, 抱怨, 着急, 客气, 生气, 骂人, 炫耀, 调侃. Put it first, then a colon, like "反话：…". Always say so when a line is rude or an insult, so the player is not caught out.
+- Slang, in passing: put its meaning into the note, with the English term in round brackets right after it, like "正义之手（HOJ）已被预定". Do not list terms on their own.
+- What the player could do, when the line asks something of them: "想去就密他", "要roll点了".
+Keep a note under about 40 Chinese characters. It is not a translation: do not go word by word, and leave out what the line says plainly.
 
-What to explain:
-- Game abbreviations and jargon: LF1M, pst, HR, SR, MS>OS, GDKP, ninja, pug, kite, pat, inc, oom, wipe, griefing, parse, BiS, gkick.
-- Dungeon, raid, zone, boss and item abbreviations: UBRS, BRD, Strat UD, EPL, Rag, Nef, HoJ, DFT.
-- Internet slang and idioms: ngl, fr, cap, based, cooked, my bad, touch grass, hit me up, call it a night, pull your weight.
-- Sarcasm, insults or jokes that a learner would take at face value: say what is meant, like "nice pull = 反话，嘲讽乱拉怪".
-- Lines in a language other than English or Chinese: give a short Chinese translation of the whole line instead.
+zh is an empty string for a line whose meaning and tone are clear from ordinary English (most lines are like that), for a line in Chinese, and for recognition noise. When in doubt, leave it out. A line in another language (French, Spanish, German, Portuguese, Russian and so on) gets a short Chinese note of what it says, since the player cannot read it.
 
-What not to explain:
-- Ordinary English words and sentences, however long.
-- Words every player knows: tank, healer, dps, quest, group, guild, buff, boss, level, lol, ok, hi, thx, pls.
-- Player names, numbers and prices.
-If nothing in a line needs explaining, or the line is recognition noise, zh is an empty string. That is the usual case; when in doubt, leave it out.
-
-Use the glossary's Chinese where it has the term and the meaning fits the line; some glossary entries will be ordinary words here, so leave those out. Earlier lines, when given, are context only.
+The glossary gives the official Chinese names of items, spells, NPCs, places and dungeons, and the meaning of slang: use them where they fit the line. Some glossary entries will be ordinary words here; leave those out. Chinese in round brackets after an English word is a note the player's addon has already added. Earlier lines, when given, are context: use them to see who is answering whom and what is going on, but write notes only for the numbered lines.
 
 Answer with JSON only, in exactly this shape, with one item for every numbered line:
 {"lines":[{"id":1,"zh":"..."}]}
 
 Examples:
-LF1M UBRS need tank, HOJ HR pst -> "LF1M = 缺1人  UBRS = 黑上  HOJ = 正义之手  HR = 已被预定  pst = 私聊我"
+LF1M UBRS need tank, HOJ HR pst -> "在招坦克打黑上（UBRS）；正义之手（HOJ）已被预定，别 roll；想去就密他"
+nice pull lol -> "反话：嘲讽有人乱拉怪（pull）"
 does anyone know where the flight master is? -> ""
-ngl that pug was cooked -> "ngl = 说实话  pug = 野队  cooked = 没救了"
+ngl that pug was cooked -> "吐槽：说实话（ngl），那个野队（pug）彻底没救了（cooked）"
+WTB [Arcanite Bar] 15g max, dont waste my time -> "收奥金锭（WTB），最多15金，不讲价，口气不耐烦"
+can I get a summon pls? been waiting 20 min -> "着急：等了20分钟，求人把他拉（summon）过去"
+r u even reading the tactics? -> "生气：嫌有人不看战术乱打"
 thanks for the help everyone, had a great time -> ""
 "#;
 
@@ -158,17 +156,18 @@ pub fn reply_user(message: &str, hints: &[Hint], recent: &[String]) -> String {
     text
 }
 
-pub fn translate_user(lines: &[(u64, String)], hints: &[Hint], context: &[String]) -> String {
+/// The lines for TRANSLATE_SYSTEM, or with `notes` for ASSIST_SYSTEM.
+pub fn translate_user(lines: &[(u64, String)], hints: &[Hint], context: &[String], notes: bool) -> String {
     let mut text = glossary_block(hints, false);
     if !context.is_empty() {
-        text.push_str("Earlier lines (context only, do not translate):\n");
+        text.push_str(if notes { "Earlier lines (context only, no notes):\n" } else { "Earlier lines (context only, do not translate):\n" });
         for line in context {
             text.push_str(line);
             text.push('\n');
         }
         text.push('\n');
     }
-    text.push_str("Lines to translate:\n");
+    text.push_str(if notes { "Lines to write notes for:\n" } else { "Lines to translate:\n" });
     for (id, line) in lines {
         text.push_str(&format!("{id} | {line}\n"));
     }
@@ -275,9 +274,11 @@ mod tests {
     #[test]
     fn user_turns() {
         let hint = Hint { en: "UBRS".into(), zh: "黑上".into(), kind: "slang", full: "Upper Blackrock Spire".into() };
-        let text = translate_user(&[(7, "[Party] [Bob]: UBRS?".into())], std::slice::from_ref(&hint), &["[Party] [Al]: hi".into()]);
+        let text = translate_user(&[(7, "[Party] [Bob]: UBRS?".into())], std::slice::from_ref(&hint), &["[Party] [Al]: hi".into()], false);
         assert!(text.contains("UBRS = 黑上 (Upper Blackrock Spire; slang)"));
-        assert!(text.contains("7 | [Party] [Bob]: UBRS?"));
+        assert!(text.contains("Lines to translate:\n7 | [Party] [Bob]: UBRS?"));
+        let text = translate_user(&[(7, "[Party] [Bob]: UBRS?".into())], &[], &[], true);
+        assert!(text.contains("Lines to write notes for:\n7 | "), "{text}");
         let text = reply_user("黑上", &[hint], &[]);
         assert!(text.contains("黑上 = UBRS"));
         assert!(text.ends_with("黑上"));

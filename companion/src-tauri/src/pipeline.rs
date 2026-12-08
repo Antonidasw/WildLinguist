@@ -12,8 +12,8 @@ use tokio::sync::Semaphore;
 
 use crate::capture::{CaptureError, Rect};
 use crate::chatlines::{read_messages, shown_as_is, wants_translation, Message, Tracker};
-use crate::config::{Region, Settings, ASSIST, DICTIONARY, FULL};
-use crate::glossary::{hints_for_english, Hint};
+use crate::config::{Region, Settings, ASSIST, FULL};
+use crate::glossary::hints_for_english;
 use crate::keywords;
 use crate::prompts;
 use crate::providers::{ask_json, Ask};
@@ -28,8 +28,6 @@ pub struct ChatLine {
     pub channel: Option<String>,
     pub author: Option<String>,
     pub body: String,
-    /// Names and slang from the local glossary, shown before the AI answers.
-    pub hints: Vec<Hint>,
     /// The keyword the player watches for that is in it.
     pub keyword: Option<String>,
 }
@@ -88,7 +86,8 @@ pub async fn run(app: AppHandle, shared: Arc<Shared>) {
     let mut last_error: Option<String> = None;
     let requests = Arc::new(Semaphore::new(2));
     loop {
-        if !shared.is_translating() {
+        // Off, or 词典辅助: nothing is read.
+        if !shared.reading_chat() {
             shared.wake.notified().await;
             continue;
         }
@@ -149,7 +148,6 @@ pub async fn run(app: AppHandle, shared: Arc<Shared>) {
                     ChatLine {
                         id,
                         region,
-                        hints: hints_for_english(&message.body, 6),
                         keyword: keywords::find(&settings.keywords, &message.body),
                         time: message.time,
                         channel: message.channel,
@@ -159,8 +157,9 @@ pub async fn run(app: AppHandle, shared: Arc<Shared>) {
                 })
                 .collect();
             let _ = app.emit("chat-lines", &lines);
-            // Chinese needs no AI: it is its own translation. When only slang
-            // is explained, it is not shown, and neither is plain English.
+            // Chinese needs no AI: it is its own translation. In AI 辅助 it is
+            // not shown at all (unless it has a keyword), and neither is
+            // English the AI finds nothing to say about.
             let is_chinese = |l: &ChatLine| {
                 let message = Message { channel: l.channel.clone(), author: l.author.clone(), body: l.body.clone(), ..Message::default() };
                 !wants_translation(&message, &[])
@@ -172,7 +171,6 @@ pub async fn run(app: AppHandle, shared: Arc<Shared>) {
                         (true, FULL) => l.body.clone(),
                         (true, _) if l.keyword.is_some() => l.body.clone(),
                         (true, _) => String::new(),
-                        (false, DICTIONARY) => explain(&l.hints),
                         (false, _) => return None,
                     };
                     Some(Translated { id: l.id, zh })
@@ -210,11 +208,6 @@ async fn continue_after(shared: &Shared) {
     }
 }
 
-/// What the local glossary knows: "LF1M = 缺1人  pst = 私聊我".
-fn explain(hints: &[Hint]) -> String {
-    hints.iter().map(|h| format!("{} = {}", h.en, h.zh)).collect::<Vec<_>>().join("  ")
-}
-
 fn display(line: &ChatLine) -> String {
     Message {
         time: None,
@@ -239,9 +232,10 @@ async fn translate(app: &AppHandle, shared: &Shared, settings: &Settings, lines:
     let numbered: Vec<(u64, String)> = lines.iter().map(|l| (l.id, display(l))).collect();
     let all_text: String = lines.iter().map(|l| l.body.as_str()).collect::<Vec<_>>().join("\n");
     let hints = hints_for_english(&all_text, 40);
-    let user = prompts::translate_user(&numbered, &hints, context);
+    let assist = settings.mode == ASSIST;
+    let user = prompts::translate_user(&numbered, &hints, context, assist);
     let schema = prompts::translate_schema();
-    let system = if settings.mode == ASSIST { prompts::ASSIST_SYSTEM } else { prompts::TRANSLATE_SYSTEM };
+    let system = if assist { prompts::ASSIST_SYSTEM } else { prompts::TRANSLATE_SYSTEM };
     let ask = Ask { system, user: &user, schema: &schema, max_tokens: 4000 };
     match ask_json(&shared.client, &endpoint, &ask).await {
         Ok(value) => {

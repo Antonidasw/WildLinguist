@@ -126,11 +126,13 @@ impl Default for Settings {
 
 /// Every line is translated by the AI.
 pub const FULL: &str = "full";
-/// The AI explains slang and hard words only, for players who read English.
+/// For players who read some English: the AI says what a message is after
+/// and how it is meant, and leaves out what needs no help.
 pub const ASSIST: &str = "assist";
-/// Slang and names from the local glossary; no AI.
+/// No chat is read and no AI is used: the overlay is a box to look words up
+/// in (dictionary.rs).
 pub const DICTIONARY: &str = "dictionary";
-pub const MODES: [(&str, &str); 3] = [(FULL, "全翻译"), (ASSIST, "AI 辅助（只解释俚语）"), (DICTIONARY, "词典辅助（不用 AI）")];
+pub const MODES: [(&str, &str); 3] = [(FULL, "全翻译"), (ASSIST, "AI 辅助（讲意图和语气）"), (DICTIONARY, "词典辅助（查词，不用 AI）")];
 
 pub const MIN_INTERVAL_MS: u64 = 300;
 pub const MAX_INTERVAL_MS: u64 = 5000;
@@ -148,6 +150,17 @@ impl Settings {
             base_url: pick(saved.map(|s| &s.base_url), preset.map(|p| p.base_url).unwrap_or("")),
             model: pick(saved.map(|s| &s.model), preset.map(|p| p.model).unwrap_or("")),
         }
+    }
+
+    /// Whether chat is read off the screen: not while words are looked up.
+    pub fn reads_chat(&self) -> bool {
+        self.mode != DICTIONARY
+    }
+
+    /// Whether clicks go through the overlay. Never while it is a box to
+    /// look words up in.
+    pub fn overlay_locked(&self) -> bool {
+        self.overlay.locked && self.reads_chat()
     }
 
     /// Puts values back in range after loading or editing.

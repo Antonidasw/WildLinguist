@@ -63,14 +63,17 @@
 
 - **回复助手**：在游戏里按 <kbd>⌥T</kbd> 弹出输入框，打中文（比如「谁要雷霆之怒，roll 一下」），回车后给出两个英文版本：正常版和缩写版（像 `anyone need Thunderfury? roll`），每个都附一句回译，方便你确认意思没跑。选一个按回车，自动复制并回到游戏，你在游戏里按 <kbd>⏎</kbd> <kbd>⌘V</kbd> <kbd>⏎</kbd> 发出去。物品、法术、NPC、地名和黑话按官方对照表换成英文，不让 AI 自己编。超过 255 个字符（游戏一条消息的上限）会提醒你。
 - **聊天翻译**：在屏幕上框住游戏的聊天框，伴侣程序每 0.7 秒看一眼框里的画面，有新消息就在本机识别文字，把别人说的英文送去翻译，结果显示在一个半透明的覆盖层里。
-  - **三个挡位**：全翻译（每句都翻）、AI 辅助（只解释俚语和缩写，给看得懂英文的人）、词典辅助（只查自带词典，不用 AI，不花钱）。在设置、托盘菜单或覆盖层上换。
+  - **三个挡位**，在设置、托盘菜单或覆盖层上换：
+    - **全翻译**：每句英文都翻成中文。默认只显示「谁：译文」，想看原文在设置里勾「显示原文」。
+    - **AI 辅助**：给看得懂一些英文的人。原文照常显示，下面一行是 AI 的说明：这句话想干什么、是什么语气（开玩笑、反话、吐槽、着急、骂人……），黑话顺带讲清楚。比如 `nice pull lol` 下面是「反话：嘲讽有人乱拉怪（pull）」，`LF1M UBRS need tank, HOJ HR pst` 下面是「在招坦克打黑上（UBRS）；正义之手（HOJ）已被预定，别 roll；想去就密他」。一看就懂的消息和中文消息不显示。
+    - **词典辅助**：不读聊天，覆盖层变成查词框，见下面的「查词」。
   - 说话内容里有中文就不翻（频道前缀、插件注释和物品链接不算）。
   - **关键词提醒**：填 `UBRS`、`黑莲花` 这类词，命中的消息标成金色；公共频道可以只看命中的。
-  - 默认只显示「谁：译文」，想看原文在设置里勾「显示原文」。
   - **只翻你框选的区域**。可以框多个（比如一个队伍窗口、一个密语窗口），每个单独开关。框外的画面不截取、不识字、不发出去。
   - 框里也不是每行都翻：中文的行、你自己说的话、看不出是聊天的行都跳过。
   - 副本里照样能用：它看的是屏幕，不是游戏数据。
   - <kbd>⌥⇧T</kbd> 暂停 / 继续。覆盖层可以拖动、改大小，锁定后鼠标点得穿。
+- **查词**（「词典辅助」挡位）：按 <kbd>⌥⇧T</kbd> 打开查词框，输入英文或中文。先查游戏黑话，再查游戏里的名字（物品、法术、NPC、地名），最后查通用词典（[ECDICT](https://github.com/skywind3000/ECDICT) 里最常用的约 3.7 万个词）。比如查 `ninja`，第一条是黑话「黑装备」，词典里的「日本武士」排在后面；查「奥格瑞玛」得到 `Orgrimmar`。英文变形也认（`pulled` 会找到 `pull`），打一半会列出开头相同的词。点一条就复制它的英文。不读聊天、不用 AI、不联网、不花钱。查词时覆盖层要能点、能打字，所以这个挡位不能锁定；在框里打字时再按一次 <kbd>⌥⇧T</kbd> 就关掉。
 - **用量统计**：设置里能看今天和累计用了多少 token，估算花了多少钱。
 - **AI 服务商随便选**：Claude（默认 Haiku 5.5，便宜又快）、OpenAI、DeepSeek、Google Gemini、通义千问、Kimi、智谱 GLM、OpenRouter、本机的 Ollama，或者任何 OpenAI 兼容接口。模型和接口地址都能改，设置里有「测试连接」。
 
@@ -129,7 +132,7 @@ cargo build --release --locked --features tauri/custom-protocol
 ### 隐私和安全
 
 - **API key 存在系统钥匙串里**，不写进任何文件，只发给你选的那家服务商。伴侣程序不连任何别的服务器。开发时也可以用环境变量 `WILDLINGUIST_API_KEY` 提供 key。
-- **发给 AI 的只有两样**：框选区域里识别出的聊天文字（连同前几句做上下文），和你在回复助手里输入的话。截图本身不发出去，识字在本机用系统自带的功能完成（Mac 的 Vision，Windows 的文字识别）。「词典辅助」挡位连聊天文字也不发。
+- **发给 AI 的只有两样**：框选区域里识别出的聊天文字（连同前几句做上下文），和你在回复助手里输入的话。截图本身不发出去，识字在本机用系统自带的功能完成（Mac 的 Vision，Windows 的文字识别）。「词典辅助」挡位不读聊天，查词只在本机查，什么也不发。
 - **不碰游戏**：不读游戏内存，不读游戏文件，不往游戏里发按键，不替你发言。它截屏用的是系统给截图和录屏软件用的接口（Mac 的 ScreenCaptureKit，Windows 的 GDI），而且只截你框的那块。
 - 设置存在 `settings.json`，用量统计存在 `usage.json`（只有数字），都在 Mac 的 `~/Library/Application Support/app.wildlinguist.companion/` 或 Windows 的 `%APPDATA%\app.wildlinguist.companion\` 里，里面没有 key。
 
@@ -142,9 +145,10 @@ cargo build --release --locked --features tauri/custom-protocol
 - 数据：`python3 tools/build_data.py` 从 [wago.tools](https://wago.tools) 下载无限最新版本的游戏数据表（无限缺的老物品名用怀旧服的补），再下载固定版本的 pfQuest NPC 表，重新生成 `addon/WildLinguist/Data/*.lua`（物品、法术、地区、NPC，以及聊天里认名字用的 `Mentions.lua`）。游戏更新后跑一次再提交。
 - 黑话：`python3 tools/build_glossary.py` 把 `glossary/slang.txt` 生成 `addon/WildLinguist/Data/Slang.lua`。
 - 伴侣程序的对照表：`python3 tools/build_companion_data.py` 从插件数据生成 `companion/src-tauri/data/names.tsv`（编进程序里）。改了插件数据后跑一次。黑话直接读 `glossary/slang.txt`，不用另外生成。
+- 伴侣程序查词用的通用词典：`python3 tools/build_dictionary.py` 下载 ECDICT（约 66 MB，也可以用 `--input` 指定已经下好的 `ecdict.csv`），挑出常用词，去掉医学、化学、计算机之类的专业释义，生成 `companion/src-tauri/data/dictionary.tsv`（约 2 MB，编进程序里）。
 - 测试：`lua5.1 tests/run.lua`。测试用 `tests/wow_stubs.lua` 模拟游戏接口，载入真实数据跑，也会检查黑话数据和伴侣程序的对照表是不是最新的。
 - 伴侣程序：`cd companion/src-tauri && cargo test` 跑测试，`cargo tauri dev` 带界面运行。Rust 代码在 `src/`，界面是 `companion/ui/` 里的纯 HTML/JS，不用 Node。Mac 专用的截屏和识字在 `src/capture/macos.rs`。
 
 ## 许可证
 
-代码使用 [MIT 许可证](LICENSE)。`addon/WildLinguist/Data/` 和 `companion/src-tauri/data/` 里的物品、法术、NPC、地区名是暴雪的游戏数据，版权归暴雪娱乐所有，不在 MIT 许可范围内。NPC 列表整理自 pfQuest（MIT 许可，© 2017-2021 Eric Mauser (Shagu)），许可全文在 `addon/WildLinguist/Data/Npcs.lua` 开头。
+代码使用 [MIT 许可证](LICENSE)。`addon/WildLinguist/Data/` 和 `companion/src-tauri/data/` 里的物品、法术、NPC、地区名是暴雪的游戏数据，版权归暴雪娱乐所有，不在 MIT 许可范围内。NPC 列表整理自 pfQuest（MIT 许可，© 2017-2021 Eric Mauser (Shagu)），许可全文在 `addon/WildLinguist/Data/Npcs.lua` 开头。伴侣程序查词用的通用词典 `companion/src-tauri/data/dictionary.tsv` 取自 [ECDICT](https://github.com/skywind3000/ECDICT)（MIT 许可，© 2025 Linwei），许可全文在这个文件开头。

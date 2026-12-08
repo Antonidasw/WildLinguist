@@ -15,11 +15,16 @@
       <button id="pause" title="暂停 / 继续翻译"></button>
       <button id="lock" title="锁定：鼠标点得穿，拖不动。解锁在菜单栏图标里。">锁定</button>
       <button id="clear" title="清空">清空</button>
-      <button id="close" title="关闭覆盖层，停止翻译">✕</button>
+      <button id="close" title="关闭覆盖层">✕</button>
     </header>
     <div id="status" class="hidden"></div>
+    <div id="lookup">
+      <input id="query" type="text" spellcheck="false" autocomplete="off"
+        placeholder="输入英文或中文查词，比如 ninja、UBRS、黑装备">
+    </div>
     <div id="lines"></div>
-    <div id="empty">框选区域里有新的英文聊天时，翻译或俚语解释会出现在这里。</div>
+    <div id="results"></div>
+    <div id="empty"></div>
   </div>
   <script src="common.js"></script>
   <script src="overlay.js"></script>

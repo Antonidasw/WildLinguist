@@ -97,10 +97,11 @@
         <label for="mode">挡位</label>
         <select id="mode">
           <option value="full">全翻译：每句英文都翻成中文</option>
-          <option value="assist">AI 辅助：只解释俚语和缩写，看得懂的不管</option>
-          <option value="dictionary">词典辅助：只查自带词典，不用 AI，不花钱</option>
+          <option value="assist">AI 辅助：讲清每句话的意图和语气</option>
+          <option value="dictionary">词典辅助：自己查词，不读聊天，不用 AI</option>
         </select>
       </div>
+      <p id="mode-note" class="muted small indent"></p>
 
       <div id="regions"></div>
       <div class="row">
@@ -159,6 +160,7 @@
         <input id="pause-hotkey" type="text" spellcheck="false" placeholder="Alt+Shift+T">
         <span id="pause-hotkey-label" class="muted"></span>
       </div>
+      <p class="muted small indent">词典辅助挡位下，这个快捷键打开查词框；正在查词框里打字时再按一次就关掉。</p>
     </section>
 
     <section>
@@ -183,7 +185,8 @@
           <label class="check"><input id="locked" type="checkbox"> 锁定（鼠标点得穿，拖不动）</label>
         </div>
       </div>
-      <p class="muted small indent">拖覆盖层顶部的标题条移动，拖边缘改大小。锁定后标题条隐藏，点击会穿过覆盖层落到游戏上；在菜单栏图标里解锁。</p>
+      <p class="muted small indent">拖覆盖层顶部的标题条移动，拖边缘改大小。锁定后标题条隐藏，点击会穿过覆盖层落到游戏上；在菜单栏图标里解锁。
+        词典辅助挡位下覆盖层是查词框，要能点、能打字，所以不锁定。</p>
     </section>
   </main>
   <script src="common.js"></script>

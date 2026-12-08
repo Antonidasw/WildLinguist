@@ -68,11 +68,18 @@ function render() {
   $("#permission-ask").classList.toggle("hidden", state.permission);
   $("#permission-help").classList.toggle("hidden", state.permission);
   $("#mode").value = s.mode;
+  $("#mode-note").textContent = MODE_NOTES[s.mode] || "";
   renderRegions();
+  const lookup = s.mode === "dictionary";
   const toggle = $("#toggle-translation");
-  toggle.textContent = state.translating ? "暂停翻译" : "开始翻译";
-  toggle.disabled = !state.capture_supported || !s.regions.some((r) => r.enabled);
-  $("#translation-state").textContent = state.translating ? "正在翻译" : "";
+  if (lookup) {
+    toggle.textContent = state.translating ? "关闭查词框" : "打开查词框";
+    toggle.disabled = false;
+  } else {
+    toggle.textContent = state.translating ? "暂停翻译" : "开始翻译";
+    toggle.disabled = !state.capture_supported || !s.regions.some((r) => r.enabled);
+  }
+  $("#translation-state").textContent = state.translating ? (lookup ? "查词框已打开" : "正在翻译") : "";
   $("#translation-state").className = state.translating ? "small good" : "small";
   setValue($("#player-names"), s.player_names.join(", "));
   setValue($("#keywords"), s.keywords.join("，"));
@@ -84,8 +91,15 @@ function render() {
   setValue($("#font-size"), s.overlay.font_size);
   $("#fade").value = closest(s.overlay.fade_seconds, [20, 45, 90, 0]);
   $("#show-original").checked = s.overlay.show_original;
-  $("#locked").checked = s.overlay.locked;
+  $("#locked").checked = s.overlay.locked && !lookup;
+  $("#locked").disabled = lookup;
 }
+
+const MODE_NOTES = {
+  full: "每句英文都由 AI 翻成中文；中文消息原样显示。",
+  assist: "原文照常显示，下面一行是 AI 的说明：这句话想干什么、是什么语气（开玩笑、反话、着急、骂人……），黑话顺带讲清楚。一看就懂的消息和中文消息不显示。",
+  dictionary: "覆盖层变成查词框：输入英文或中文，先查游戏黑话和游戏里的名字（物品、法术、NPC、地名），再查通用词典。不读聊天、不用 AI、不联网，不花钱。",
+};
 
 function closest(value, options) {
   return String(options.reduce((a, b) => (Math.abs(b - value) < Math.abs(a - value) ? b : a)));
