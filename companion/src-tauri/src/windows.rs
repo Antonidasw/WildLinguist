@@ -2,9 +2,12 @@
 //! hotkey opens it at once; the overlay, settings and the region picker
 //! are made when needed and closed afterwards, to keep memory low.
 
+use std::sync::Arc;
+
 use tauri::{AppHandle, Emitter, Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::config::{Overlay, Region};
+use crate::Shared;
 
 pub const REPLY: &str = "reply";
 pub const SETTINGS: &str = "settings";
@@ -83,11 +86,28 @@ pub fn open_settings(app: &AppHandle) {
         .title("WildLinguist 设置")
         .inner_size(760.0, 780.0)
         .min_inner_size(600.0, 480.0)
-        .content_protected(cfg!(windows))
+        .content_protected(cfg!(windows) && reading_chat(app))
         .center()
         .build();
     if let Ok(window) = built {
         let _ = window.set_focus();
+    }
+}
+
+fn reading_chat(app: &AppHandle) -> bool {
+    app.try_state::<Arc<Shared>>().is_some_and(|shared| shared.is_translating())
+}
+
+/// On Windows, leaves the settings window out of screen captures, ours and
+/// screenshots alike. It is left out while chat is read, so that where it
+/// covers a framed region it is not read as chat; the rest of the time it
+/// can be screenshotted. (On macOS, our captures leave out all of the app's
+/// windows by themselves.)
+pub fn protect_settings(app: &AppHandle, protected: bool) {
+    if cfg!(windows) {
+        if let Some(window) = app.get_webview_window(SETTINGS) {
+            let _ = window.set_content_protected(protected);
+        }
     }
 }
 
@@ -104,6 +124,12 @@ fn logical_bounds(monitor: &Monitor) -> (f64, f64, f64, f64) {
     )
 }
 
+/// The monitor's rectangle in pixels, as Windows counts them.
+fn pixel_bounds(monitor: &Monitor) -> (f64, f64, f64, f64) {
+    let (position, size) = (monitor.position(), monitor.size());
+    (position.x as f64, position.y as f64, size.width as f64, size.height as f64)
+}
+
 fn contains(bounds: (f64, f64, f64, f64), x: f64, y: f64) -> bool {
     x >= bounds.0 && x < bounds.0 + bounds.2 && y >= bounds.1 && y < bounds.1 + bounds.3
 }
@@ -113,8 +139,14 @@ fn picker_monitor(app: &AppHandle, region: Option<&Region>) -> Option<Monitor> {
     if let Some(region) = region {
         let (x, y) = (region.x + region.width / 2.0, region.y + region.height / 2.0);
         if let Ok(monitors) = app.available_monitors() {
-            if let Some(found) = monitors.into_iter().find(|m| contains(logical_bounds(m), x, y)) {
-                return Some(found);
+            // On Windows, in pixels: points alone can be on two screens of
+            // different scales (see Region::scale).
+            let found = monitors.into_iter().find(|m| match region.scale {
+                Some(scale) if cfg!(windows) => contains(pixel_bounds(m), x * scale, y * scale),
+                _ => contains(logical_bounds(m), x, y),
+            });
+            if found.is_some() {
+                return found;
             }
         }
     }
@@ -152,11 +184,20 @@ pub fn open_picker(app: &AppHandle, region: Option<&Region>) -> Result<(), Strin
 }
 
 /// The picker window's top left in global points, and its scale.
-pub fn picker_origin(app: &AppHandle) -> Option<(f64, f64)> {
+pub fn picker_origin(app: &AppHandle) -> Option<(f64, f64, f64)> {
     let window = app.get_webview_window(PICKER)?;
     let scale = window.scale_factor().ok()?;
     let position = window.inner_position().ok()?;
-    Some((position.x as f64 / scale, position.y as f64 / scale))
+    Some((position.x as f64 / scale, position.y as f64 / scale, scale))
+}
+
+/// How many of the picker window's points one of a region's points is. Not
+/// one only on Windows, for a region framed on a screen of another scale.
+pub fn scale_to_picker(region: &Region, picker_scale: f64) -> f64 {
+    match region.scale {
+        Some(scale) if cfg!(windows) => scale / picker_scale,
+        _ => 1.0,
+    }
 }
 
 pub fn close_picker(app: &AppHandle) {

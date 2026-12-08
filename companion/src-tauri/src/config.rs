@@ -27,6 +27,11 @@ pub struct Region {
     pub width: f64,
     pub height: f64,
     pub enabled: bool,
+    /// The scale of the screen it was framed on (1.5 at 150 %). Windows
+    /// counts in pixels, and a point is a different number of pixels on
+    /// screens of different scales: x, y, width and height times this are
+    /// where the region is. None for regions framed before it was kept.
+    pub scale: Option<f64>,
 }
 
 impl Default for Region {
@@ -39,6 +44,7 @@ impl Default for Region {
             width: 0.0,
             height: 0.0,
             enabled: true,
+            scale: None,
         }
     }
 }
@@ -174,6 +180,7 @@ impl Settings {
             if region.name.trim().is_empty() {
                 region.name = format!("区域 {}", i + 1);
             }
+            region.scale = region.scale.filter(|s| (0.5..=8.0).contains(s));
         }
     }
 }
@@ -232,8 +239,8 @@ mod tests {
             interval_ms: 1,
             player_names: vec![" Bob ".into(), "".into()],
             regions: vec![
-                Region { width: 300.0, height: 200.0, ..Region::default() },
-                Region { width: 300.0, height: 200.0, name: " ".into(), ..Region::default() },
+                Region { width: 300.0, height: 200.0, scale: Some(1.5), ..Region::default() },
+                Region { width: 300.0, height: 200.0, name: " ".into(), scale: Some(f64::NAN), ..Region::default() },
                 Region { width: 2.0, height: 2.0, ..Region::default() },
             ],
             ..Settings::default()
@@ -246,6 +253,7 @@ mod tests {
         assert_eq!(settings.regions.len(), 2);
         assert_ne!(settings.regions[0].id, settings.regions[1].id);
         assert_eq!(settings.regions[1].name, "区域 2");
+        assert_eq!((settings.regions[0].scale, settings.regions[1].scale), (Some(1.5), None));
     }
 
     #[test]

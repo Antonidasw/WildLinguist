@@ -156,8 +156,21 @@ function renderPreview(id) {
   } else if (!result.lines.length) {
     node.replaceChildren(el("div", { class: "skip", text: "框里没认出文字。确认游戏开着、聊天框在框里。" }));
   } else {
+    const copy = el("button", { class: "link", text: "复制", title: "复制识别结果，方便贴出来反馈问题" });
+    copy.addEventListener("click", async () => {
+      const text = result.lines.map((l) => `${l.translate ? "[译]" : "[跳过]"} ${l.text}`).join("\n");
+      try {
+        await invoke("copy_text", { text });
+        copy.textContent = "已复制 ✓";
+      } catch (error) {
+        showError(error);
+      }
+    });
     node.replaceChildren(
-      el("div", { class: "muted", text: "带「译」的会被翻译，灰色的会跳过（中文、自己说的、看不出是聊天的）：" }),
+      el("div", { class: "preview-head" }, [
+        el("span", { class: "muted", text: "带「译」的会被翻译，灰色的会跳过（中文、自己说的、看不出是聊天的）：" }),
+        copy,
+      ]),
       ...result.lines.map((l) => el("div", { class: l.translate ? "take" : "skip", text: l.text })),
     );
   }

@@ -24,7 +24,7 @@ use windows_rs::Win32::Graphics::Gdi::{
 use windows_rs::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
 use windows_rs::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 
-use super::{ink, same_ink, CaptureError, ReadResult, Rect};
+use super::{ink, same_ink, to_pixels, CaptureError, ReadResult, Rect, Screen};
 use crate::chatlines::OcrLine;
 use crate::glossary::is_cjk;
 
@@ -180,11 +180,6 @@ impl Drop for Canvas {
     }
 }
 
-struct Screen {
-    bounds: RECT,
-    scale: f64,
-}
-
 fn screens() -> Vec<Screen> {
     unsafe extern "system" fn add(monitor: HMONITOR, _: HDC, bounds: *mut RECT, list: LPARAM) -> BOOL {
         // SAFETY: the system passes a valid rectangle; list is our Vec.
@@ -192,7 +187,8 @@ fn screens() -> Vec<Screen> {
             let (mut dpi, mut dpi_y) = (96, 96);
             let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
             let list = &mut *(list.0 as *mut Vec<Screen>);
-            list.push(Screen { bounds: *bounds, scale: dpi as f64 / 96.0 });
+            let b = *bounds;
+            list.push(Screen { left: b.left, top: b.top, right: b.right, bottom: b.bottom, scale: dpi as f64 / 96.0 });
         }
         true.into()
     }
@@ -202,25 +198,6 @@ fn screens() -> Vec<Screen> {
         let _ = EnumDisplayMonitors(None, None, Some(add), LPARAM(&mut list as *mut Vec<Screen> as isize));
     }
     list
-}
-
-/// A region, saved in points (pixels divided by its screen's scale), as
-/// pixels: left, top, right, bottom, cut to the screen it is on.
-fn to_pixels(rect: Rect, screens: &[Screen]) -> Option<(i32, i32, i32, i32)> {
-    screens.iter().find_map(|screen| {
-        let px = |v: f64| (v * screen.scale).round() as i32;
-        let (middle_x, middle_y) = (px(rect.x + rect.width / 2.0), px(rect.y + rect.height / 2.0));
-        let b = screen.bounds;
-        if middle_x < b.left || middle_x >= b.right || middle_y < b.top || middle_y >= b.bottom {
-            return None;
-        }
-        Some((
-            px(rect.x).max(b.left),
-            px(rect.y).max(b.top),
-            px(rect.x + rect.width).min(b.right),
-            px(rect.y + rect.height).min(b.bottom),
-        ))
-    })
 }
 
 fn capture(rect: Rect) -> Result<Image, CaptureError> {
@@ -254,9 +231,9 @@ fn prepare(image: &Image) -> (Vec<u8>, usize, usize) {
     }
     let mut big = Vec::with_capacity(w * h * 4);
     for y in 0..h * 2 {
-        let (y0, y1) = (y / 2, ((y + 1) / 2).min(h - 1));
+        let (y0, y1) = (y / 2, y.div_ceil(2).min(h - 1));
         for x in 0..w * 2 {
-            let (x0, x1) = (x / 2, ((x + 1) / 2).min(w - 1));
+            let (x0, x1) = (x / 2, x.div_ceil(2).min(w - 1));
             let sum = gray[y0 * w + x0] as u32 + gray[y0 * w + x1] as u32 + gray[y1 * w + x0] as u32 + gray[y1 * w + x1] as u32;
             big.push((sum / 4) as u8);
         }
@@ -441,20 +418,8 @@ mod tests {
     }
 
     #[test]
-    fn regions_become_pixels() {
-        let screen = |left, right, scale| Screen { bounds: RECT { left, top: 0, right, bottom: 1440 }, scale };
-        let rect = Rect { x: 10.0, y: 20.0, width: 100.0, height: 50.0 };
-        assert_eq!(to_pixels(rect, &[screen(0, 2560, 2.0)]), Some((20, 40, 220, 140)));
-        // Cut at the edge of the screen.
-        let rect = Rect { x: -10.0, y: 20.0, width: 100.0, height: 50.0 };
-        assert_eq!(to_pixels(rect, &[screen(0, 2560, 2.0)]), Some((0, 40, 180, 140)));
-        let rect = Rect { x: 5000.0, y: 20.0, width: 100.0, height: 50.0 };
-        assert_eq!(to_pixels(rect, &[screen(0, 2560, 2.0)]), None);
-    }
-
-    #[test]
     fn captures_the_screen() {
-        let image = capture(Rect { x: 0.0, y: 0.0, width: 60.0, height: 40.0 }).unwrap();
+        let image = capture(Rect { x: 0.0, y: 0.0, width: 60.0, height: 40.0, scale: Some(1.0) }).unwrap();
         assert_eq!(image.pixels.len(), image.width * image.height * 4);
     }
 

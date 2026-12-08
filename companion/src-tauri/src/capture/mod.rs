@@ -22,6 +22,42 @@ pub struct Rect {
     pub y: f64,
     pub width: f64,
     pub height: f64,
+    /// The scale of the screen it was framed on; only Windows needs it (see
+    /// `to_pixels`).
+    pub scale: Option<f64>,
+}
+
+/// A screen in pixels, as Windows counts them, and its scale (1.5 at 150 %).
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub struct Screen {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+    pub scale: f64,
+}
+
+/// A region as pixels (left, top, right, bottom), cut to the screen it is
+/// on. Windows counts in pixels, and a region is kept in points: its points
+/// times the scale of the screen it was framed on are its pixels. Regions
+/// framed before that scale was kept are tried with each screen's own, which
+/// is right unless the screens' scales differ.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn to_pixels(rect: Rect, screens: &[Screen]) -> Option<(i32, i32, i32, i32)> {
+    screens.iter().find_map(|screen| {
+        let scale = rect.scale.unwrap_or(screen.scale);
+        let px = |v: f64| (v * scale).round() as i32;
+        let (middle_x, middle_y) = (px(rect.x + rect.width / 2.0), px(rect.y + rect.height / 2.0));
+        if middle_x < screen.left || middle_x >= screen.right || middle_y < screen.top || middle_y >= screen.bottom {
+            return None;
+        }
+        Some((
+            px(rect.x).max(screen.left),
+            px(rect.y).max(screen.top),
+            px(rect.x + rect.width).min(screen.right),
+            px(rect.y + rect.height).min(screen.bottom),
+        ))
+    })
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -201,7 +237,28 @@ mod tests {
     fn other_systems_say_unsupported() {
         let capturer = Capturer::start();
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
-        let rect = Rect { x: 0.0, y: 0.0, width: 10.0, height: 10.0 };
+        let rect = Rect { x: 0.0, y: 0.0, width: 10.0, height: 10.0, scale: None };
         assert_eq!(runtime.block_on(capturer.read("a", rect, false)), Err(CaptureError::Unsupported));
+    }
+
+    #[test]
+    fn regions_become_pixels() {
+        let screen = |left, right, scale| Screen { left, top: 0, right, bottom: 1440, scale };
+        let rect = |x, scale| Rect { x, y: 20.0, width: 100.0, height: 50.0, scale };
+        assert_eq!(to_pixels(rect(10.0, None), &[screen(0, 2560, 2.0)]), Some((20, 40, 220, 140)));
+        assert_eq!(to_pixels(rect(10.0, Some(2.0)), &[screen(0, 2560, 2.0)]), Some((20, 40, 220, 140)));
+        // Cut at the edge of the screen.
+        assert_eq!(to_pixels(rect(-10.0, None), &[screen(0, 2560, 2.0)]), Some((0, 40, 180, 140)));
+        assert_eq!(to_pixels(rect(5000.0, None), &[screen(0, 2560, 2.0)]), None);
+
+        // A main screen at 100 % and one at 150 % to its right, from pixel
+        // 2560. A region at pixel 2860 on the second is at point 1906.67.
+        let screens = [screen(0, 2560, 1.0), screen(2560, 5120, 1.5)];
+        let on_second = rect(2860.0 / 1.5, Some(1.5));
+        assert_eq!(to_pixels(on_second, &screens), Some((2860, 30, 3010, 105)));
+        // Without its scale it is taken to be on the first: why it is kept.
+        assert_eq!(to_pixels(Rect { scale: None, ..on_second }, &screens), Some((1907, 20, 2007, 70)));
+        let on_first = rect(300.0, Some(1.0));
+        assert_eq!(to_pixels(on_first, &screens), Some((300, 20, 400, 70)));
     }
 }

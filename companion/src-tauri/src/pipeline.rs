@@ -58,7 +58,7 @@ pub fn emit_status(app: &AppHandle, text: &str, level: &'static str) {
 }
 
 pub fn rect(region: &Region) -> Rect {
-    Rect { x: region.x, y: region.y, width: region.width, height: region.height }
+    Rect { x: region.x, y: region.y, width: region.width, height: region.height, scale: region.scale }
 }
 
 /// Lines in a capture, for the settings page's preview of a region.

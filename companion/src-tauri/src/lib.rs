@@ -268,6 +268,7 @@ pub fn set_translating(app: &AppHandle, shared: &Shared, on: bool) {
         }
     }
     shared.translating.store(on, Ordering::SeqCst);
+    windows::protect_settings(app, on);
     shared.wake.notify_waiters();
     update_tray(shared);
     let _ = app.emit("translating-changed", on);
@@ -554,7 +555,7 @@ struct PickerInfo {
 #[tauri::command]
 fn picker_info(app: AppHandle, shared: State<'_>) -> PickerInfo {
     let settings = shared.settings();
-    let (left, top) = windows::picker_origin(&app).unwrap_or((0.0, 0.0));
+    let (left, top, scale) = windows::picker_origin(&app).unwrap_or((0.0, 0.0, 1.0));
     let editing = shared.picking.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let name = match editing.as_ref().and_then(|id| settings.regions.iter().find(|r| &r.id == id)) {
         Some(region) => region.name.clone(),
@@ -565,13 +566,16 @@ fn picker_info(app: AppHandle, shared: State<'_>) -> PickerInfo {
         regions: settings
             .regions
             .iter()
-            .map(|r| PickerRegion {
-                id: r.id.clone(),
-                name: r.name.clone(),
-                x: r.x - left,
-                y: r.y - top,
-                width: r.width,
-                height: r.height,
+            .map(|r| {
+                let k = windows::scale_to_picker(r, scale);
+                PickerRegion {
+                    id: r.id.clone(),
+                    name: r.name.clone(),
+                    x: r.x * k - left,
+                    y: r.y * k - top,
+                    width: r.width * k,
+                    height: r.height * k,
+                }
             })
             .collect(),
         editing,
@@ -592,7 +596,7 @@ async fn picker_done(
     if width < 40.0 || height < 20.0 {
         return Err("框太小了，至少要框住一行字。".into());
     }
-    let (left, top) = windows::picker_origin(&app).ok_or("框选窗口已经关了")?;
+    let (left, top, scale) = windows::picker_origin(&app).ok_or("框选窗口已经关了")?;
     let editing = shared.picking.lock().unwrap_or_else(|e| e.into_inner()).take();
     let name = name.trim().to_string();
     let id = shared.update(|settings| {
@@ -608,6 +612,7 @@ async fn picker_done(
         region.y = (top + y).round();
         region.width = width.round();
         region.height = height.round();
+        region.scale = Some(scale);
         region.enabled = true;
         if !name.is_empty() {
             region.name = name;
@@ -628,9 +633,28 @@ fn picker_cancel(app: AppHandle, shared: State<'_>) {
 }
 
 #[tauri::command]
-async fn preview_region(shared: State<'_>, id: String) -> Result<Vec<pipeline::PreviewLine>, String> {
+async fn preview_region(app: AppHandle, shared: State<'_>, id: String) -> Result<Vec<pipeline::PreviewLine>, String> {
     let region = shared.settings().regions.into_iter().find(|r| r.id == id).ok_or("没有这个区域")?;
-    pipeline::preview(&shared, &region).await
+    // On Windows the settings window is in captures unless chat is being
+    // read (see protect_settings): keep it out of this one, in case it
+    // covers the region.
+    let hide = cfg!(windows) && !shared.is_translating();
+    if hide {
+        windows::protect_settings(&app, true);
+        // Time for the screen to be drawn without it.
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    }
+    let lines = pipeline::preview(&shared, &region).await;
+    if hide {
+        windows::protect_settings(&app, shared.is_translating());
+    }
+    lines
+}
+
+/// Copies text the settings page shows, such as what a region was read as.
+#[tauri::command]
+fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
+    app.clipboard().write_text(text).map_err(|e| format!("复制失败：{e}"))
 }
 
 #[tauri::command]
@@ -762,6 +786,7 @@ pub fn run() {
             picker_done,
             picker_cancel,
             preview_region,
+            copy_text,
             set_translation,
             close_overlay,
             set_overlay_lock,
