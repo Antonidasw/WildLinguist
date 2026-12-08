@@ -89,6 +89,16 @@ Test("spell links and several links in one message are converted", function()
 	Eq(ns.ConvertOutgoing(text), SpellLink(133, "Fireball") .. " and " .. ItemLink(2589, "Linen Cloth"))
 end)
 
+Test("a spell's rank is sent in English", function()
+	for _, rank in ipairs({ "（等级 3）", "(等级 3)", " (等级3)", "（等级\194\1603）" }) do
+		Eq(ns.ConvertOutgoing(SpellLink(133, "火球术" .. rank)), SpellLink(133, "Fireball (Rank 3)"), "in the link")
+		Eq(ns.ConvertOutgoing(SpellLink(133, "火球术") .. rank .. " ok"), SpellLink(133, "Fireball") .. " (Rank 3) ok", "after it")
+	end
+	Eq(ns.ConvertOutgoing(SpellLink(133, "火球术 等级 12")), SpellLink(133, "Fireball Rank 12"), "no brackets")
+	Eq(ns.ConvertOutgoing(SpellLink(133, "火球术") .. " 要等级 3"), SpellLink(133, "Fireball") .. " 要等级 3", "elsewhere")
+	Eq(ns.ConvertOutgoing(ItemLink(2589, "亚麻布") .. " 等级 3"), ItemLink(2589, "Linen Cloth") .. " 等级 3", "items")
+end)
+
 Test("English, unknown and non-item links are left alone", function()
 	local english = ItemLink(6948, "Hearthstone")
 	Eq(ns.ConvertOutgoing(english), english, "english link")

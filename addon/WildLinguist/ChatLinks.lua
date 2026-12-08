@@ -38,6 +38,10 @@ function ns.ConvertOutgoing(text)
 			return "|H" .. kind .. ":" .. id .. more .. "|h[" .. english .. "]|h"
 		end
 	end)
+	-- A spell's rank can also stand right after its link.
+	converted = converted:gsub("(|Hspell:[^|]*|h%[.-%]|h|?r?)([^|]+)", function(link, after)
+		return link .. ns.EnglishRank(after)
+	end)
 	if converted ~= text and ns.VisibleBytes(converted) > VISIBLE_LIMIT then
 		return text, true
 	end

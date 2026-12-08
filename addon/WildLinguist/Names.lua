@@ -45,6 +45,24 @@ local function Remainder(shown, name)
 	return nil
 end
 
+-- If text starts with a spell's rank in Chinese, such as "（等级 3）" or
+-- " 等级 3", returns it with the rank in English: " (Rank 3)", " Rank 3".
+function ns.EnglishRank(text)
+	local spaced = text:gsub("\194\160", " ")
+	local rank, after = spaced:match("^ *（ *等级 *(%d+) *）(.*)$")
+	if not rank then
+		rank, after = spaced:match("^ *%( *等级 *(%d+) *%)(.*)$")
+	end
+	if rank then
+		return " (Rank " .. rank .. ")" .. after
+	end
+	rank, after = spaced:match("^ *等级 *(%d+)(.*)$")
+	if rank then
+		return " Rank " .. rank .. after
+	end
+	return text
+end
+
 -- For a link of kind/id whose text is shown in Chinese, the same text in
 -- English; nil if it is not Chinese or not known.
 function ns.EnglishText(kind, id, shown)
@@ -54,6 +72,9 @@ function ns.EnglishText(kind, id, shown)
 	end
 	local rest = Remainder(shown, chinese) or Remainder(shown, ns.GetClientName(kind, id))
 	if rest then
+		if kind == "spell" then
+			rest = ns.EnglishRank(rest)
+		end
 		return english .. rest
 	end
 	return nil
