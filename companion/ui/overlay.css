@@ -82,6 +82,22 @@ body.locked #bar { display: none; }
 }
 .orig .who { color: #d6c38a; }
 body.no-original .orig { display: none; }
+.zh .who { color: #d6c38a; }
+body:not(.no-original) .line:not(.as-is) .zh .who { display: none; }
+.line.hit {
+  padding-left: 8px;
+  border-left: 3px solid #f0be46;
+  background: rgba(240, 190, 70, 0.14);
+}
+.keyword {
+  margin-right: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 0.8em;
+  color: #201a08;
+  background: #f0be46;
+  text-shadow: none;
+}
 .zh {
   font-size: var(--size);
   line-height: 1.4;

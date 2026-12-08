@@ -2,6 +2,7 @@
 //! chat messages, and send them to the AI in batches. Results go to the
 //! overlay window as events.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,9 +11,10 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::Semaphore;
 
 use crate::capture::{CaptureError, Rect};
-use crate::chatlines::{messages, visual_lines, wants_translation, Message, Recent};
-use crate::config::{Region, Settings};
+use crate::chatlines::{read_messages, shown_as_is, wants_translation, Message, Tracker};
+use crate::config::{Region, Settings, ASSIST, DICTIONARY, FULL};
 use crate::glossary::{hints_for_english, Hint};
+use crate::keywords;
 use crate::prompts;
 use crate::providers::{ask_json, Ask};
 use crate::{set_translating, Shared};
@@ -28,6 +30,8 @@ pub struct ChatLine {
     pub body: String,
     /// Names and slang from the local glossary, shown before the AI answers.
     pub hints: Vec<Hint>,
+    /// The keyword the player watches for that is in it.
+    pub keyword: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -72,14 +76,14 @@ pub async fn preview(shared: &Shared, region: &Region) -> Result<Vec<PreviewLine
         .map_err(|e| e.to_string())?
         .unwrap_or_default();
     let own = shared.settings().player_names;
-    Ok(messages(&visual_lines(&pieces))
+    Ok(read_messages(&pieces)
         .into_iter()
         .map(|m| PreviewLine { translate: wants_translation(&m, &own), text: m.display() })
         .collect())
 }
 
 pub async fn run(app: AppHandle, shared: Arc<Shared>) {
-    let mut recent = Recent::default();
+    let mut trackers: HashMap<String, Tracker> = HashMap::new();
     let mut next_id: u64 = 1;
     let mut last_error: Option<String> = None;
     let requests = Arc::new(Semaphore::new(2));
@@ -100,14 +104,19 @@ pub async fn run(app: AppHandle, shared: Arc<Shared>) {
         let mut error = None;
         for region in &regions {
             match shared.capturer.read(&region.id, rect(region), true).await {
-                Ok(Some(pieces)) => {
-                    for message in messages(&visual_lines(&pieces)) {
-                        if recent.first_time(&message) && wants_translation(&message, &settings.player_names) {
-                            fresh.push((region.name.clone(), message));
+                Ok(pieces) => {
+                    let tracker = trackers.entry(region.id.clone()).or_default();
+                    let new = match pieces {
+                        Some(pieces) => {
+                            let mut frame = read_messages(&pieces);
+                            let own = &settings.player_names;
+                            frame.retain(|m| wants_translation(m, own) || shown_as_is(m, own));
+                            tracker.update(frame)
                         }
-                    }
+                        None => tracker.unchanged(),
+                    };
+                    fresh.extend(new.into_iter().map(|m| (region.name.clone(), m)));
                 }
-                Ok(None) => {}
                 Err(CaptureError::Permission) => {
                     set_translating(&app, &shared, false);
                     emit_status(&app, &CaptureError::Permission.to_string(), "error");
@@ -128,6 +137,9 @@ pub async fn run(app: AppHandle, shared: Arc<Shared>) {
             last_error = error;
         }
 
+        if settings.keywords_only && !settings.keywords.is_empty() {
+            fresh.retain(|(_, m)| !keywords::is_public(m.channel.as_deref()) || keywords::find(&settings.keywords, &m.body).is_some());
+        }
         if !fresh.is_empty() {
             let lines: Vec<ChatLine> = fresh
                 .into_iter()
@@ -138,6 +150,7 @@ pub async fn run(app: AppHandle, shared: Arc<Shared>) {
                         id,
                         region,
                         hints: hints_for_english(&message.body, 6),
+                        keyword: keywords::find(&settings.keywords, &message.body),
                         time: message.time,
                         channel: message.channel,
                         author: message.author,
@@ -146,8 +159,35 @@ pub async fn run(app: AppHandle, shared: Arc<Shared>) {
                 })
                 .collect();
             let _ = app.emit("chat-lines", &lines);
+            // Chinese needs no AI: it is its own translation. When only slang
+            // is explained, it is not shown, and neither is plain English.
+            let is_chinese = |l: &ChatLine| {
+                let message = Message { channel: l.channel.clone(), author: l.author.clone(), body: l.body.clone(), ..Message::default() };
+                !wants_translation(&message, &[])
+            };
+            let without_ai: Vec<Translated> = lines
+                .iter()
+                .filter_map(|l| {
+                    let zh = match (is_chinese(l), settings.mode.as_str()) {
+                        (true, FULL) => l.body.clone(),
+                        (true, _) if l.keyword.is_some() => l.body.clone(),
+                        (true, _) => String::new(),
+                        (false, DICTIONARY) => explain(&l.hints),
+                        (false, _) => return None,
+                    };
+                    Some(Translated { id: l.id, zh })
+                })
+                .collect();
+            if !without_ai.is_empty() {
+                let _ = app.emit("chat-translated", &without_ai);
+            }
             let context = shared.history(settings.context_lines);
             shared.remember(lines.iter().map(display));
+            let lines: Vec<ChatLine> = lines.into_iter().filter(|l| !without_ai.iter().any(|a| a.id == l.id)).collect();
+            if lines.is_empty() {
+                continue_after(&shared).await;
+                continue;
+            }
             let permit = requests.clone();
             let app = app.clone();
             let shared = shared.clone();
@@ -157,12 +197,22 @@ pub async fn run(app: AppHandle, shared: Arc<Shared>) {
             });
         }
 
-        let wait = Duration::from_millis(shared.settings().interval_ms);
-        tokio::select! {
-            _ = tokio::time::sleep(wait) => {}
-            _ = shared.wake.notified() => {}
-        }
+        continue_after(&shared).await;
     }
+}
+
+/// Waits until the next reading.
+async fn continue_after(shared: &Shared) {
+    let wait = Duration::from_millis(shared.settings().interval_ms);
+    tokio::select! {
+        _ = tokio::time::sleep(wait) => {}
+        _ = shared.wake.notified() => {}
+    }
+}
+
+/// What the local glossary knows: "LF1M = 缺1人  pst = 私聊我".
+fn explain(hints: &[Hint]) -> String {
+    hints.iter().map(|h| format!("{} = {}", h.en, h.zh)).collect::<Vec<_>>().join("  ")
 }
 
 fn display(line: &ChatLine) -> String {
@@ -191,7 +241,8 @@ async fn translate(app: &AppHandle, shared: &Shared, settings: &Settings, lines:
     let hints = hints_for_english(&all_text, 40);
     let user = prompts::translate_user(&numbered, &hints, context);
     let schema = prompts::translate_schema();
-    let ask = Ask { system: prompts::TRANSLATE_SYSTEM, user: &user, schema: &schema, max_tokens: 4000 };
+    let system = if settings.mode == ASSIST { prompts::ASSIST_SYSTEM } else { prompts::TRANSLATE_SYSTEM };
+    let ask = Ask { system, user: &user, schema: &schema, max_tokens: 4000 };
     match ask_json(&shared.client, &endpoint, &ask).await {
         Ok(value) => {
             let answers = prompts::parse_translations(&value);

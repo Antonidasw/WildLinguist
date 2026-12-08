@@ -4,12 +4,14 @@
 //! The user brings their own key; it goes only to the provider they chose.
 
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::config::Settings;
+use crate::usage::{Meter, Tally};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -198,6 +200,8 @@ pub struct Endpoint {
     pub base_url: String,
     pub model: String,
     pub api_key: Option<String>,
+    /// Counts the tokens used.
+    pub meter: Option<Arc<Meter>>,
 }
 
 impl fmt::Debug for Endpoint {
@@ -235,6 +239,7 @@ impl Endpoint {
             base_url: chosen.base_url,
             model: chosen.model,
             api_key,
+            meter: None,
         })
     }
 
@@ -400,6 +405,9 @@ async fn send(
         return Err(Failure { error, retry_after });
     }
     let value: Value = serde_json::from_str(&text).map_err(|_| Failure::from(AiError::BadResponse(endpoint.scrub(&text))))?;
+    if let (Some(meter), Some(tally)) = (&endpoint.meter, Tally::of(endpoint.protocol, &endpoint.model, &value)) {
+        meter.add(&tally);
+    }
     match endpoint.protocol {
         Protocol::Anthropic => anthropic_text(&value),
         Protocol::OpenAi => openai_text(&value),
@@ -549,7 +557,7 @@ mod tests {
     use super::*;
 
     fn endpoint(protocol: Protocol, base: &str) -> Endpoint {
-        Endpoint { protocol, base_url: base.into(), model: "m".into(), api_key: Some("sk-secret-12345678".into()) }
+        Endpoint { protocol, base_url: base.into(), model: "m".into(), api_key: Some("sk-secret-12345678".into()), meter: None }
     }
 
     #[test]

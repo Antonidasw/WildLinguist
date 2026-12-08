@@ -1,5 +1,5 @@
-// The translation overlay: new chat lines appear at once (with what the
-// local glossary knows), and their Chinese follows when the AI answers.
+// The translation overlay: a chat line appears once its Chinese is there, so
+// that what is already shown does not jump about.
 "use strict";
 
 const MAX_LINES = 40;
@@ -8,6 +8,8 @@ const byId = new Map();
 let fadeSeconds = 45;
 let translating = false;
 let pauseHotkey = "";
+let mode = "full";
+const MODES = { full: "全翻译", assist: "AI 辅助", dictionary: "词典辅助" };
 
 function apply(state) {
   const overlay = state.settings.overlay;
@@ -16,6 +18,8 @@ function apply(state) {
   document.body.classList.toggle("no-original", !overlay.show_original);
   fadeSeconds = overlay.fade_seconds;
   pauseHotkey = state.settings.pause_hotkey;
+  mode = state.settings.mode;
+  $("#mode").textContent = MODES[mode];
   setTranslating(state.translating);
 }
 
@@ -23,7 +27,7 @@ function setTranslating(on) {
   translating = on;
   const state = $("#state");
   const hotkey = pauseHotkey ? `（${hotkeyLabel(pauseHotkey)}）` : "";
-  state.textContent = on ? "翻译中" : `已暂停${hotkey}`;
+  state.textContent = on ? "运行中" : `已暂停${hotkey}`;
   state.classList.toggle("paused", !on);
   $("#pause").textContent = on ? "暂停" : "继续";
 }
@@ -38,25 +42,24 @@ function originalLine(line) {
   return node;
 }
 
-function hintText(hints) {
-  return hints.map((h) => `${h.en}=${h.zh}`).join("  ");
+// New lines wait here for their translation.
+function add(line) {
+  byId.set(line.id, line);
 }
 
-function add(line) {
-  const zh = el("div", { class: "zh pending" });
-  zh.append("翻译中…");
-  if (line.hints.length) zh.append("  ", el("span", { class: "hint", text: hintText(line.hints) }));
-  const node = el("div", { class: "line" }, [originalLine(line), zh]);
+function show(line, text) {
+  // Who said it goes before the Chinese, unless the original above has it
+  // (overlay.css). Chinese is shown as it is, once, with no original.
+  const zh = el("div", { class: "zh" });
+  if (line.keyword) zh.append(el("span", { class: "keyword", text: line.keyword }));
+  if (line.author) zh.append(el("span", { class: "who", text: `${line.author}：` }));
+  zh.append(text);
+  const asIs = text === line.body;
+  const node = el("div", { class: "line" + (asIs ? " as-is" : "") + (line.keyword ? " hit" : "") }, asIs ? [zh] : [originalLine(line), zh]);
   node.dataset.at = String(Date.now());
   lines.append(node);
-  byId.set(line.id, { node, zh, hints: line.hints });
-  while (lines.children.length > MAX_LINES) {
-    const first = lines.firstElementChild;
-    for (const [id, entry] of byId) if (entry.node === first) byId.delete(id);
-    first.remove();
-  }
+  while (lines.children.length > MAX_LINES) lines.firstElementChild.remove();
   document.body.classList.add("has-lines");
-  scrollDown();
 }
 
 function scrollDown() {
@@ -64,31 +67,28 @@ function scrollDown() {
 }
 
 function translated(items) {
+  let shown = false;
   for (const { id, zh } of items) {
-    const entry = byId.get(id);
-    if (!entry) continue;
-    if (!zh) {
-      // Nothing to translate after all (Chinese, or misread text).
-      entry.node.remove();
-      byId.delete(id);
-      continue;
-    }
-    entry.zh.className = "zh";
-    entry.zh.textContent = zh;
-    // Shown from now on, so it fades from now.
-    entry.node.dataset.at = String(Date.now());
+    const line = byId.get(id);
+    byId.delete(id);
+    if (!line) continue;
+    // No Chinese: nothing to explain, or misread text. What the player
+    // watches for is shown anyway.
+    if (!zh && !line.keyword) continue;
+    show(line, zh || line.body);
+    shown = true;
   }
-  scrollDown();
+  if (shown) scrollDown();
 }
 
-function failed({ ids, error }) {
+// Why is in the status line (see note_result in lib.rs).
+function failed({ ids }) {
   for (const id of ids) {
-    const entry = byId.get(id);
-    if (!entry) continue;
-    entry.zh.className = "zh failed";
-    entry.zh.textContent = "没翻成：" + error;
-    if (entry.hints.length) entry.zh.append("  ", el("span", { class: "hint", text: hintText(entry.hints) }));
+    const line = byId.get(id);
+    byId.delete(id);
+    if (line && line.keyword) show(line, line.body);
   }
+  scrollDown();
 }
 
 function status({ text, level }) {
@@ -104,7 +104,6 @@ setInterval(() => {
   for (const node of [...lines.children]) {
     const age = (now - Number(node.dataset.at)) / 1000;
     if (age > fadeSeconds + 3) {
-      for (const [id, entry] of byId) if (entry.node === node) byId.delete(id);
       node.remove();
     } else if (age > fadeSeconds) {
       node.classList.add("faded");
@@ -114,6 +113,10 @@ setInterval(() => {
 }, 1000);
 
 $("#pause").addEventListener("click", () => invoke("set_translation", { on: !translating }));
+$("#mode").addEventListener("click", () => {
+  const ids = Object.keys(MODES);
+  invoke("set_mode", { mode: ids[(ids.indexOf(mode) + 1) % ids.length] });
+});
 $("#lock").addEventListener("click", () => invoke("set_overlay_lock", { locked: true }));
 $("#close").addEventListener("click", () => invoke("close_overlay"));
 $("#clear").addEventListener("click", () => {

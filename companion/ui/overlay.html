@@ -11,6 +11,7 @@
       <span data-tauri-drag-region>WildLinguist</span>
       <span id="state" data-tauri-drag-region></span>
       <span class="spacer" data-tauri-drag-region></span>
+      <button id="mode" title="换挡：全翻译 → AI 辅助 → 词典辅助"></button>
       <button id="pause" title="暂停 / 继续翻译"></button>
       <button id="lock" title="锁定：鼠标点得穿，拖不动。解锁在菜单栏图标里。">锁定</button>
       <button id="clear" title="清空">清空</button>
@@ -18,7 +19,7 @@
     </header>
     <div id="status" class="hidden"></div>
     <div id="lines"></div>
-    <div id="empty">框选区域里有新的英文聊天时，翻译会出现在这里。</div>
+    <div id="empty">框选区域里有新的英文聊天时，翻译或俚语解释会出现在这里。</div>
   </div>
   <script src="common.js"></script>
   <script src="overlay.js"></script>

@@ -69,7 +69,7 @@ impl Default for Overlay {
             font_size: 15,
             fade_seconds: 45,
             locked: false,
-            show_original: true,
+            show_original: false,
         }
     }
 }
@@ -79,12 +79,18 @@ impl Default for Overlay {
 pub struct Settings {
     /// The id of a provider preset (providers::PRESETS).
     pub provider: String,
+    /// How much help with incoming chat: one of MODES.
+    pub mode: String,
     /// Base URL and model per provider id, as changed by the user.
     pub providers: BTreeMap<String, ProviderSettings>,
     pub reply_hotkey: String,
     pub pause_hotkey: String,
     /// The player's character names, so their own lines are not translated.
     pub player_names: Vec<String>,
+    /// Words to watch for in chat; messages with one stand out.
+    pub keywords: Vec<String>,
+    /// With keywords: skip public channels' messages that have none.
+    pub keywords_only: bool,
     pub regions: Vec<Region>,
     /// How often the regions are read, in milliseconds.
     pub interval_ms: u64,
@@ -97,10 +103,13 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             provider: "anthropic".into(),
+            mode: FULL.into(),
             providers: BTreeMap::new(),
             reply_hotkey: "Alt+T".into(),
             pause_hotkey: "Alt+Shift+T".into(),
             player_names: Vec::new(),
+            keywords: Vec::new(),
+            keywords_only: true,
             regions: Vec::new(),
             interval_ms: 700,
             context_lines: 8,
@@ -108,6 +117,14 @@ impl Default for Settings {
         }
     }
 }
+
+/// Every line is translated by the AI.
+pub const FULL: &str = "full";
+/// The AI explains slang and hard words only, for players who read English.
+pub const ASSIST: &str = "assist";
+/// Slang and names from the local glossary; no AI.
+pub const DICTIONARY: &str = "dictionary";
+pub const MODES: [(&str, &str); 3] = [(FULL, "全翻译"), (ASSIST, "AI 辅助（只解释俚语）"), (DICTIONARY, "词典辅助（不用 AI）")];
 
 pub const MIN_INTERVAL_MS: u64 = 300;
 pub const MAX_INTERVAL_MS: u64 = 5000;
@@ -132,6 +149,9 @@ impl Settings {
         if providers::preset(&self.provider).is_none() {
             self.provider = Settings::default().provider;
         }
+        if !MODES.iter().any(|(id, _)| *id == self.mode) {
+            self.mode = FULL.into();
+        }
         self.interval_ms = self.interval_ms.clamp(MIN_INTERVAL_MS, MAX_INTERVAL_MS);
         self.context_lines = self.context_lines.min(30);
         self.overlay.font_size = self.overlay.font_size.clamp(10, 36);
@@ -143,6 +163,7 @@ impl Settings {
             .map(|n| n.trim().to_string())
             .filter(|n| !n.is_empty())
             .collect();
+        self.keywords = self.keywords.iter().map(|k| k.trim().to_string()).filter(|k| !k.is_empty()).collect();
         let mut seen = std::collections::HashSet::new();
         self.regions.retain(|r| r.width >= 20.0 && r.height >= 10.0);
         for (i, region) in self.regions.iter_mut().enumerate() {
@@ -207,6 +228,7 @@ mod tests {
     fn normalize_fixes_values() {
         let mut settings = Settings {
             provider: "nobody".into(),
+            mode: "none".into(),
             interval_ms: 1,
             player_names: vec![" Bob ".into(), "".into()],
             regions: vec![
@@ -218,6 +240,7 @@ mod tests {
         };
         settings.normalize();
         assert_eq!(settings.provider, "anthropic");
+        assert_eq!(settings.mode, FULL);
         assert_eq!(settings.interval_ms, MIN_INTERVAL_MS);
         assert_eq!(settings.player_names, vec!["Bob".to_string()]);
         assert_eq!(settings.regions.len(), 2);

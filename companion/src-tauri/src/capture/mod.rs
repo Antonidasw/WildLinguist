@@ -12,6 +12,8 @@ use crate::chatlines::OcrLine;
 
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "windows")]
+mod win;
 
 /// A rectangle in global screen points.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -67,10 +69,12 @@ impl Capturer {
             .spawn(move || {
                 #[cfg(target_os = "macos")]
                 let mut worker = macos::Worker::new();
+                #[cfg(target_os = "windows")]
+                let mut worker = win::Worker::new();
                 while let Ok(job) = receiver.recv() {
-                    #[cfg(target_os = "macos")]
+                    #[cfg(any(target_os = "macos", target_os = "windows"))]
                     let result = worker.read(&job.key, job.rect, job.only_if_changed);
-                    #[cfg(not(target_os = "macos"))]
+                    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
                     let result = {
                         let _ = (&job.key, job.rect, job.only_if_changed);
                         Err(CaptureError::Unsupported)
@@ -93,7 +97,7 @@ impl Capturer {
 }
 
 pub fn supported() -> bool {
-    cfg!(target_os = "macos")
+    cfg!(any(target_os = "macos", target_os = "windows"))
 }
 
 /// Whether the app may capture the screen. Asking does not show anything.
@@ -102,9 +106,10 @@ pub fn has_permission() -> bool {
     {
         macos::has_permission()
     }
+    // Windows does not ask for a permission.
     #[cfg(not(target_os = "macos"))]
     {
-        false
+        cfg!(target_os = "windows")
     }
 }
 
@@ -115,16 +120,17 @@ pub fn request_permission() -> bool {
     {
         macos::request_permission()
     }
+    // Windows does not ask for a permission.
     #[cfg(not(target_os = "macos"))]
     {
-        false
+        cfg!(target_os = "windows")
     }
 }
 
 /// Pixels that look like chat text: bright or strongly coloured. The game
 /// world moving behind a dark chat background does not change them, so a
 /// capture whose text pixels are the same as last time needs no reading.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub fn ink(pixels: &[u8], width: usize, height: usize, bytes_per_row: usize, alpha_at: usize) -> Vec<u64> {
     const STEP: usize = 2;
     let columns = width.div_ceil(STEP);
@@ -152,7 +158,7 @@ pub fn ink(pixels: &[u8], width: usize, height: usize, bytes_per_row: usize, alp
 
 /// Whether two captures' text pixels are the same, give or take a little
 /// flicker at the edges of letters.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub fn same_ink(a: &[u64], b: &[u64]) -> bool {
     if a.len() != b.len() {
         return false;
@@ -190,7 +196,7 @@ mod tests {
         assert!(!same_ink(&a, &a[..50]));
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     #[test]
     fn other_systems_say_unsupported() {
         let capturer = Capturer::start();

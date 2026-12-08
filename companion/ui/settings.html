@@ -61,6 +61,13 @@
     </section>
 
     <section>
+      <h2>用量 <span id="usage-since" class="muted small"></span></h2>
+      <div class="row"><label>今天</label><span id="usage-today"></span></div>
+      <div class="row"><label>累计</label><span id="usage-total"></span></div>
+      <p class="muted small indent">按服务商每次返回的 token 数统计，花费是按公开价格估算的，以服务商的账单为准。</p>
+    </section>
+
+    <section>
       <h2>回复助手</h2>
       <div class="row">
         <label for="reply-hotkey">快捷键</label>
@@ -84,6 +91,15 @@
           <div id="permission-help" class="muted small hidden">在 系统设置 → 隐私与安全性 → 屏幕与系统录音 里打开 WildLinguist，然后退出（菜单栏图标 → 退出）再重新打开伴侣程序。
             伴侣程序只截取你框选的那块区域。</div>
         </div>
+      </div>
+
+      <div class="row">
+        <label for="mode">挡位</label>
+        <select id="mode">
+          <option value="full">全翻译：每句英文都翻成中文</option>
+          <option value="assist">AI 辅助：只解释俚语和缩写，看得懂的不管</option>
+          <option value="dictionary">词典辅助：只查自带词典，不用 AI，不花钱</option>
+        </select>
       </div>
 
       <div id="regions"></div>
@@ -110,6 +126,15 @@
         <input id="player-names" type="text" spellcheck="false" class="grow" placeholder="多个角色用逗号隔开">
       </div>
       <p class="muted small indent">你自己说的话不用翻译。</p>
+      <div class="row">
+        <label for="keywords">关键词提醒</label>
+        <input id="keywords" type="text" spellcheck="false" class="grow" placeholder="UBRS，黑莲花（用逗号隔开，留空就不用）">
+      </div>
+      <p class="muted small indent">命中的消息会标成金色，哪个挡位都显示。填中文或英文都行，官方名和黑话两种语言都认。</p>
+      <div class="row">
+        <label></label>
+        <label class="check"><input id="keywords-only" type="checkbox"> 综合、交易、寻求组队等公共频道只看命中的（没填关键词时不起作用）</label>
+      </div>
       <div class="row">
         <label for="interval">识别频率</label>
         <select id="interval">

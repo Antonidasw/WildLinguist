@@ -24,6 +24,7 @@ pub fn make_reply(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .always_on_top(true)
         .skip_taskbar(true)
         .visible(false)
+        .content_protected(cfg!(windows))
         .center()
         .build()
 }
@@ -82,6 +83,7 @@ pub fn open_settings(app: &AppHandle) {
         .title("WildLinguist 设置")
         .inner_size(760.0, 780.0)
         .min_inner_size(600.0, 480.0)
+        .content_protected(cfg!(windows))
         .center()
         .build();
     if let Ok(window) = built {
@@ -197,6 +199,8 @@ pub fn open_overlay(app: &AppHandle, settings: &Overlay) -> Result<WebviewWindow
         .visible_on_all_workspaces(true)
         .focused(false)
         .accept_first_mouse(true)
+        // On Windows this keeps the overlay out of our own captures.
+        .content_protected(cfg!(windows))
         .build()
         .map_err(|e| e.to_string())?;
     apply_overlay(&window, settings);

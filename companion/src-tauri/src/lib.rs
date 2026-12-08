@@ -7,10 +7,12 @@ mod capture;
 mod chatlines;
 mod config;
 mod glossary;
+mod keywords;
 mod pipeline;
 mod prompts;
 mod providers;
 mod secrets;
+mod usage;
 mod windows;
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -46,11 +48,13 @@ struct TrayItems {
     reply: MenuItem<Wry>,
     translate: CheckMenuItem<Wry>,
     lock: CheckMenuItem<Wry>,
+    modes: Vec<CheckMenuItem<Wry>>,
 }
 
 pub struct Shared {
     settings: RwLock<Settings>,
     config_dir: PathBuf,
+    meter: Arc<usage::Meter>,
     pub client: reqwest::Client,
     pub capturer: Capturer,
     translating: AtomicBool,
@@ -71,6 +75,7 @@ impl Shared {
     fn new(config_dir: PathBuf, settings: Settings) -> Shared {
         Shared {
             settings: RwLock::new(settings),
+            meter: Arc::new(usage::Meter::load(config_dir.join("usage.json"))),
             config_dir,
             client: providers::http_client(),
             capturer: Capturer::start(),
@@ -112,7 +117,9 @@ impl Shared {
     }
 
     pub fn endpoint(&self, settings: &Settings) -> Result<Endpoint, AiError> {
-        Endpoint::from_settings(settings, self.api_key(&settings.provider))
+        let mut endpoint = Endpoint::from_settings(settings, self.api_key(&settings.provider))?;
+        endpoint.meter = Some(self.meter.clone());
+        Ok(endpoint)
     }
 
     /// The last `count` lines of incoming chat, oldest first.
@@ -286,12 +293,19 @@ fn update_tray(shared: &Shared) {
         let _ = items.reply.set_text(reply);
         let _ = items.translate.set_checked(shared.is_translating());
         let _ = items.lock.set_checked(settings.overlay.locked);
+        for (item, (id, _)) in items.modes.iter().zip(config::MODES) {
+            let _ = item.set_checked(settings.mode == id);
+        }
     }
 }
 
 fn build_tray(app: &AppHandle, shared: &Shared) -> tauri::Result<()> {
     let reply = MenuItem::with_id(app, "reply", "回复助手", true, None::<&str>)?;
     let translate = CheckMenuItem::with_id(app, "translate", "翻译聊天", true, false, None::<&str>)?;
+    let modes = config::MODES
+        .iter()
+        .map(|(id, name)| CheckMenuItem::with_id(app, format!("mode-{id}"), format!("挡位：{name}"), true, false, None::<&str>))
+        .collect::<tauri::Result<Vec<_>>>()?;
     let pick = MenuItem::with_id(app, "pick", "框选翻译区域…", true, None::<&str>)?;
     let lock = CheckMenuItem::with_id(app, "lock", "锁定覆盖层（鼠标点得穿）", true, false, None::<&str>)?;
     let close = MenuItem::with_id(app, "close_overlay", "关闭覆盖层", true, None::<&str>)?;
@@ -303,6 +317,9 @@ fn build_tray(app: &AppHandle, shared: &Shared) -> tauri::Result<()> {
             &reply,
             &PredefinedMenuItem::separator(app)?,
             &translate,
+            &modes[0],
+            &modes[1],
+            &modes[2],
             &pick,
             &lock,
             &close,
@@ -311,9 +328,13 @@ fn build_tray(app: &AppHandle, shared: &Shared) -> tauri::Result<()> {
             &quit,
         ],
     )?;
-    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
-    TrayIconBuilder::with_id("main")
-        .icon_templated(icon)
+    // macOS recolours the black icon to suit the menu bar; Windows does not.
+    let tray = TrayIconBuilder::with_id("main");
+    #[cfg(not(windows))]
+    let tray = tray.icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?);
+    #[cfg(windows)]
+    let tray = tray.icon(tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?);
+    tray
         .tooltip("WildLinguist")
         .menu(&menu)
         .show_menu_on_left_click(true)
@@ -343,12 +364,16 @@ fn build_tray(app: &AppHandle, shared: &Shared) -> tauri::Result<()> {
                     }
                     "settings" => windows::open_settings(&app),
                     "quit" => app.exit(0),
-                    _ => {}
+                    other => {
+                        if let Some(mode) = other.strip_prefix("mode-") {
+                            let _ = change_mode(&app, &shared, mode);
+                        }
+                    }
                 }
             });
         })
         .build(app)?;
-    *shared.tray.lock().unwrap_or_else(|e| e.into_inner()) = Some(TrayItems { reply, translate, lock });
+    *shared.tray.lock().unwrap_or_else(|e| e.into_inner()) = Some(TrayItems { reply, translate, lock, modes });
     update_tray(shared);
     Ok(())
 }
@@ -358,6 +383,13 @@ fn set_overlay_locked(app: &AppHandle, shared: &Shared, locked: bool) -> Result<
     if let Some(window) = app.get_webview_window(windows::OVERLAY) {
         windows::apply_overlay(&window, &shared.settings().overlay);
     }
+    update_tray(shared);
+    changed(app, shared);
+    Ok(())
+}
+
+fn change_mode(app: &AppHandle, shared: &Shared, mode: &str) -> Result<(), String> {
+    shared.update(|s| s.mode = mode.to_string())?;
     update_tray(shared);
     changed(app, shared);
     Ok(())
@@ -620,6 +652,16 @@ fn set_overlay_lock(app: AppHandle, shared: State<'_>, locked: bool) -> Result<(
 }
 
 #[tauri::command]
+fn get_usage(shared: State<'_>) -> usage::Usage {
+    shared.meter.get()
+}
+
+#[tauri::command]
+async fn set_mode(app: AppHandle, shared: State<'_>, mode: String) -> Result<(), String> {
+    change_mode(&app, &shared, &mode)
+}
+
+#[tauri::command]
 fn request_permission(app: AppHandle, shared: State<'_>) -> bool {
     let granted = capture::request_permission();
     changed(&app, &shared);
@@ -645,7 +687,14 @@ fn open_link(url: String) -> Result<(), String> {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Opening the app again shows the settings of the one already running.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { windows::open_settings(&app) });
+    }));
+    builder
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -676,7 +725,10 @@ pub fn run() {
             tauri::async_runtime::spawn(pipeline::run(handle.clone(), shared.clone()));
 
             let settings = shared.settings();
+            // On Windows the tray icon is often hidden away, so always show
+            // that the app has opened.
             let needs_setup = first_run
+                || cfg!(windows)
                 || shared.endpoint(&settings).is_err()
                 || !shared.hotkeys.lock().unwrap_or_else(|e| e.into_inner()).problems.is_empty();
             if needs_setup {
@@ -713,6 +765,8 @@ pub fn run() {
             set_translation,
             close_overlay,
             set_overlay_lock,
+            set_mode,
+            get_usage,
             request_permission,
             open_link,
         ])

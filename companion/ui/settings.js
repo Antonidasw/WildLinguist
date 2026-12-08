@@ -62,11 +62,12 @@ function render() {
 
   // Translation.
   $("#capture-unsupported").classList.toggle("hidden", state.capture_supported);
-  $("#permission").classList.toggle("hidden", !state.capture_supported);
+  $("#permission").classList.toggle("hidden", !state.capture_supported || !state.mac);
   $("#permission-state").textContent = state.permission ? "已开启 ✓" : "还没开启";
   $("#permission-state").className = state.permission ? "good" : "bad";
   $("#permission-ask").classList.toggle("hidden", state.permission);
   $("#permission-help").classList.toggle("hidden", state.permission);
+  $("#mode").value = s.mode;
   renderRegions();
   const toggle = $("#toggle-translation");
   toggle.textContent = state.translating ? "暂停翻译" : "开始翻译";
@@ -74,6 +75,8 @@ function render() {
   $("#translation-state").textContent = state.translating ? "正在翻译" : "";
   $("#translation-state").className = state.translating ? "small good" : "small";
   setValue($("#player-names"), s.player_names.join(", "));
+  setValue($("#keywords"), s.keywords.join("，"));
+  $("#keywords-only").checked = s.keywords_only;
   $("#interval").value = closest(s.interval_ms, [400, 700, 1500]);
   $("#context").value = closest(s.context_lines, [0, 4, 8, 15]);
 
@@ -269,7 +272,19 @@ $("#toggle-translation").addEventListener("click", async () => {
   render();
 });
 $("#player-names").addEventListener("change", (e) => {
-  state.settings.player_names = e.target.value.split(/[,，、\s]+/).map((n) => n.trim()).filter(Boolean);
+  state.settings.player_names = e.target.value.split(/[,，、]+/).map((n) => n.trim()).filter(Boolean);
+  save();
+});
+$("#keywords").addEventListener("change", (e) => {
+  state.settings.keywords = e.target.value.split(/[,，、]+/).map((k) => k.trim()).filter(Boolean);
+  save();
+});
+$("#keywords-only").addEventListener("change", (e) => {
+  state.settings.keywords_only = e.target.checked;
+  save();
+});
+$("#mode").addEventListener("change", (e) => {
+  state.settings.mode = e.target.value;
   save();
 });
 $("#interval").addEventListener("change", (e) => {
@@ -320,6 +335,29 @@ window.addEventListener("focus", async () => {
     render();
   }
 });
+
+// Usage.
+function usageText(tallies) {
+  const sum = (field) => tallies.reduce((n, t) => n + t[field], 0);
+  const requests = sum("requests");
+  if (!requests) return "还没有";
+  const input = sum("input") + sum("cache_read") + sum("cache_write");
+  let text = `${requests.toLocaleString()} 次请求，输入 ${input.toLocaleString()}（其中缓存 ${sum("cache_read").toLocaleString()}）、输出 ${sum("output").toLocaleString()} token`;
+  if (sum("unpriced") < requests) text += `，约 $${sum("dollars").toFixed(4)}`;
+  if (sum("unpriced")) text += "（部分模型价格未知，没算进去）";
+  return text;
+}
+
+async function renderUsage() {
+  const usage = await invoke("get_usage");
+  const midnight = new Date().setHours(0, 0, 0, 0) / 1000;
+  const today = Object.entries(usage.recent).filter(([at]) => Number(at) >= midnight).map(([, t]) => t);
+  $("#usage-today").textContent = usageText(today);
+  $("#usage-total").textContent = usageText([usage.total]);
+  $("#usage-since").textContent = usage.since ? `从 ${new Date(usage.since * 1000).toLocaleDateString()} 开始统计` : "";
+}
+renderUsage();
+setInterval(renderUsage, 5000);
 
 invoke("get_state").then((s) => {
   state = s;
