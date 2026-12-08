@@ -282,6 +282,128 @@ Test("/wl finds NPCs both ways", function()
 	Eq(ns.Search("hogger")[1].zh, "霍格", "chinese")
 end)
 
+-- Where in chat notes are added ---------------------------------------------
+
+-- The chat filter's arguments after the message: author, language, channel
+-- name, target, flags, zone channel ID, channel number, channel base name.
+local function ChannelArgs(number, name, zoneChannelID)
+	return "Bob-Realm", "", number .. ". " .. name, "", "", zoneChannelID, number, name
+end
+
+local function Annotated(event, message, ...)
+	local filter = wow.chatFilters[event]
+	assert(filter, "no filter for " .. event)
+	return select(2, filter({}, event, message, ...)) ~= nil
+end
+
+local function PrintedLine(part)
+	for _, line in ipairs(wow.printed) do
+		if line:find(part, 1, true) then
+			return line
+		end
+	end
+	error(("%q not printed"):format(part), 2)
+end
+
+local CHANNELS = { { 1, "综合", 1 }, { 2, "交易", 2 }, { 5, "World", 0 } }
+
+Test("/wl chat lists kinds of chat and the channels joined, all on at first", function()
+	wow.channels = CHANNELS
+	SlashCmdList.WILDLINGUIST("chat")
+	Has(PrintedLine("私聊"), "|Haddon:WildLinguist:chat:whisper|h[开]|h", "whispers")
+	Has(PrintedLine("频道 2. 交易"), "|Haddon:WildLinguist:chat:zone:2|h[开]|h", "trade")
+	Has(PrintedLine("频道 5. World"), "|Haddon:WildLinguist:chat:custom:world|h[开]|h", "custom channel")
+	for _, event in ipairs(ns.CHAT_EVENTS) do
+		Eq(type(wow.chatFilters[event]), "function", event)
+	end
+end)
+
+Test("a channel switched off by number gets no notes, wherever it is", function()
+	wow.channels = CHANNELS
+	SlashCmdList.WILDLINGUIST("chat 2 off")
+	Eq(ns.db.chat["zone:2"], false, "saved")
+	Has(wow.printed[1], "交易", "confirmed")
+	Eq(Annotated("CHAT_MSG_CHANNEL", "LFM UBRS", ChannelArgs(2, "交易 - 奥格瑞玛", 2)), false, "trade")
+	Eq(Annotated("CHAT_MSG_CHANNEL", "LFM UBRS", ChannelArgs(2, "交易 - 暴风城", 2)), false, "trade in another city")
+	Eq(Annotated("CHAT_MSG_CHANNEL", "LFM UBRS", ChannelArgs(1, "综合 - 杜隆塔尔", 1)), true, "general")
+	Eq(Annotated("CHAT_MSG_PARTY", "LFM UBRS", "Bob"), true, "party")
+	SlashCmdList.WILDLINGUIST("chat 交易 on")
+	Eq(ns.db.chat["zone:2"], nil, "back to the default")
+	Eq(Annotated("CHAT_MSG_CHANNEL", "LFM UBRS", ChannelArgs(2, "交易 - 奥格瑞玛", 2)), true, "trade again")
+	ns.db.chat = {}
+end)
+
+Test("custom channels go by name, in any case", function()
+	wow.channels = CHANNELS
+	SlashCmdList.WILDLINGUIST("chat world 关")
+	Eq(ns.db.chat["custom:world"], false, "saved")
+	Eq(Annotated("CHAT_MSG_CHANNEL", "LFM UBRS", ChannelArgs(5, "World", 0)), false, "world")
+	Eq(Annotated("CHAT_MSG_CHANNEL", "LFM UBRS", ChannelArgs(6, "LFGWorld", 0)), true, "another custom channel")
+	ns.db.chat = {}
+end)
+
+Test("kinds of chat switch by English or Chinese name", function()
+	SlashCmdList.WILDLINGUIST("chat 公会 off")
+	Eq(Annotated("CHAT_MSG_GUILD", "LFM UBRS", "Bob"), false, "guild")
+	Eq(Annotated("CHAT_MSG_OFFICER", "LFM UBRS", "Bob"), false, "officer")
+	Eq(Annotated("CHAT_MSG_WHISPER", "LFM UBRS", "Bob"), true, "whisper")
+	SlashCmdList.WILDLINGUIST("chat say off")
+	Eq(Annotated("CHAT_MSG_YELL", "LFM UBRS", "Bob"), false, "yell")
+	SlashCmdList.WILDLINGUIST("chat guild")
+	Eq(Annotated("CHAT_MSG_GUILD", "LFM UBRS", "Bob"), true, "toggled back")
+	ns.db.chat = {}
+end)
+
+Test("a click on [开]/[关] switches and shows the list again", function()
+	wow.channels = CHANNELS
+	wow.TriggerEvent("SetItemRef", "addon:WildLinguist:chat:zone:2", "[开]", "LeftButton")
+	Eq(ns.db.chat["zone:2"], false, "off")
+	Has(PrintedLine("频道 2. 交易"), "[关]", "list shows it off")
+	wow.ResetCapture()
+	wow.TriggerEvent("SetItemRef", "addon:WildLinguist:chat:zone:2", "[关]", "LeftButton")
+	Has(PrintedLine("频道 2. 交易"), "[开]", "and on again")
+	Eq(#wow.chatInserted, 0, "nothing put in the chat box")
+	ns.db.chat = {}
+end)
+
+Test("a channel switched off stays listed after leaving it", function()
+	wow.channels = CHANNELS
+	SlashCmdList.WILDLINGUIST("chat 2 off")
+	wow.channels = { { 1, "综合", 1 } }
+	wow.ResetCapture()
+	SlashCmdList.WILDLINGUIST("chat")
+	Has(PrintedLine("交易（现在不在这个频道）"), "[关]", "listed")
+	SlashCmdList.WILDLINGUIST("chat 交易 on")
+	Eq(ns.db.chat["zone:2"], nil, "switched by name while away")
+	ns.db.chat = {}
+end)
+
+Test("all off, then only what is wanted back on", function()
+	wow.channels = CHANNELS
+	SlashCmdList.WILDLINGUIST("chat all off")
+	SlashCmdList.WILDLINGUIST("chat whisper on")
+	Eq(Annotated("CHAT_MSG_WHISPER", "LFM UBRS", "Bob"), true, "whisper")
+	Eq(Annotated("CHAT_MSG_PARTY", "LFM UBRS", "Bob"), false, "party")
+	Eq(Annotated("CHAT_MSG_CHANNEL", "LFM UBRS", ChannelArgs(7, "NewChannel", 0)), false, "a channel joined later")
+	SlashCmdList.WILDLINGUIST("chat all on")
+	Eq(Annotated("CHAT_MSG_PARTY", "LFM UBRS", "Bob"), true, "all on again")
+	Eq(next(ns.db.chat), nil, "nothing stored")
+end)
+
+Test("an unknown name changes nothing", function()
+	wow.channels = CHANNELS
+	SlashCmdList.WILDLINGUIST("chat nosuchchannel off")
+	Has(wow.printed[1], "找不到", "told")
+	Eq(next(ns.db.chat), nil, "nothing stored")
+	SlashCmdList.WILDLINGUIST("chat all")
+	Eq(next(ns.db.chat), nil, "all needs on or off")
+end)
+
+Test("the scope is kept in the saved settings", function()
+	Eq(type(WildLinguistDB.chat), "table", "saved table")
+	Eq(ns.db.chat, WildLinguistDB.chat, "same table")
+end)
+
 -- Tooltips ------------------------------------------------------------------
 
 Test("item tooltips get the English name right after the name line", function()
@@ -416,6 +538,18 @@ Test("shift-click puts the game's item link in chat", function()
 	wow.TriggerEvent("SetItemRef", "addon:WildLinguist:item:19019", "[x]", "LeftButton")
 	Has(wow.chatInserted[1], "|Hitem:19019", "game link")
 	wow.shift = false
+end)
+
+Test("a click on [开]/[关] in /wl opt switches the option", function()
+	SlashCmdList.WILDLINGUIST("opt")
+	Has(PrintedLine("黑话"), "|Haddon:WildLinguist:opt:slang|h[开]|h", "clickable")
+	wow.ResetCapture()
+	wow.TriggerEvent("SetItemRef", "addon:WildLinguist:opt:slang", "[开]", "LeftButton")
+	Eq(ns.db.slang, false, "off")
+	Has(PrintedLine("黑话"), "[关]", "list shows it off")
+	wow.TriggerEvent("SetItemRef", "addon:WildLinguist:opt:slang", "[关]", "LeftButton")
+	Eq(ns.db.slang, true, "on again")
+	Eq(#wow.chatInserted, 0, "nothing put in the chat box")
 end)
 
 Test("/wl opt switches settings", function()

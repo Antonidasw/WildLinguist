@@ -162,24 +162,17 @@ local function OnPreSendText(_, editBox)
 	end
 end
 
--- Incoming chat. Messages the client hides from addons (inside instances)
--- never reach this filter.
-local CHAT_EVENTS = {
-	"CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_EMOTE",
-	"CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM",
-	"CHAT_MSG_BN_WHISPER", "CHAT_MSG_BN_WHISPER_INFORM",
-	"CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
-	"CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING",
-	"CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER",
-	"CHAT_MSG_GUILD", "CHAT_MSG_OFFICER",
-	"CHAT_MSG_CHANNEL", "CHAT_MSG_LOOT",
-}
-
+-- Incoming chat, for the events in ns.CHAT_EVENTS (ChatScope.lua), which
+-- also says which kinds of chat and channels are switched off. Messages the
+-- client hides from addons (inside instances) never reach this filter.
 -- The same message passes through the filter once per chat window.
 local lastIn, lastOut
 
-local function IncomingFilter(_, _, message, ...)
+local function IncomingFilter(_, event, message, ...)
 	if not (ns.db.incoming or ns.db.names or ns.db.slang) or type(message) ~= "string" or not ns.IsUsable(message) then
+		return false
+	end
+	if not ns.ChatEnabled(event, ...) then
 		return false
 	end
 	local annotated
@@ -204,7 +197,7 @@ ns.OnLogin(function()
 	end
 	local addFilter = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
 	if addFilter then
-		for _, event in ipairs(CHAT_EVENTS) do
+		for _, event in ipairs(ns.CHAT_EVENTS) do
 			addFilter(event, IncomingFilter)
 		end
 	end

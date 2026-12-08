@@ -9,6 +9,7 @@ local wow = {
 	rollLinks = {},
 	lootLinks = {},
 	secret = {},
+	channels = {},
 	shift = false,
 }
 
@@ -129,6 +130,33 @@ ChatFrameUtil = {
 	end,
 	OpenChat = function(text)
 		wow.chatInserted[#wow.chatInserted + 1] = text
+	end,
+}
+
+-- Channels the character is in: { number, name, zoneChannelID }.
+function GetChannelList()
+	local values = {}
+	for _, channel in ipairs(wow.channels) do
+		values[#values + 1] = channel[1]
+		values[#values + 1] = channel[2]
+		values[#values + 1] = false
+	end
+	return unpack(values)
+end
+
+local CHANNEL_SHORTCUTS = { [1] = "综合", [2] = "交易", [26] = "寻求组队" }
+
+C_ChatInfo = {
+	GetChannelInfoFromIdentifier = function(identifier)
+		for _, channel in ipairs(wow.channels) do
+			if tostring(channel[1]) == identifier or channel[2] == identifier then
+				return { name = channel[2], localID = channel[1], zoneChannelID = channel[3] }
+			end
+		end
+		return nil
+	end,
+	GetChannelShortcutForChannelID = function(id)
+		return CHANNEL_SHORTCUTS[id] or ""
 	end,
 }
 

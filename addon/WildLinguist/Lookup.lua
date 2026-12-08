@@ -161,6 +161,14 @@ local function OnLinkClicked(_, link)
 	if type(link) ~= "string" then
 		return
 	end
+	local setting, key = link:match("^addon:" .. addonName .. ":(%a+):(.+)$")
+	if setting == "chat" then
+		ns.OnChatScopeClicked(key)
+		return
+	elseif setting == "opt" then
+		ns.OnOptionClicked(key)
+		return
+	end
 	local kind, id = link:match("^addon:" .. addonName .. ":(%a+):(%d+)$")
 	id = tonumber(id)
 	if not kind or not id then
@@ -202,35 +210,56 @@ local OPTIONS = {
 	{ key = "slang", label = "聊天里的黑话、缩写后面加中文" },
 }
 
+-- A clickable [开]/[关] that switches the option.
+local function SwitchLink(key, on)
+	return ("%s|Haddon:%s:opt:%s|h[%s]|h|r"):format(on and "|cff40ff40" or "|cffff4040", addonName, key,
+		on and "开" or "关")
+end
+
 local function OptionsStatus()
 	for _, option in ipairs(OPTIONS) do
-		local state = ns.db[option.key] and "|cff40ff40开 on|r" or "|cffff4040关 off|r"
-		ns.Print(("  %s  %s  (/wl opt %s)"):format(state, option.label, option.key))
+		ns.Print(("  %s %s  (/wl opt %s)"):format(SwitchLink(option.key, ns.db[option.key]), option.label, option.key))
 	end
 end
 
-local function SetOption(key, value)
+local function FindOption(key)
 	for _, option in ipairs(OPTIONS) do
 		if option.key == key then
-			if value == "on" then
-				ns.db[key] = true
-			elseif value == "off" then
-				ns.db[key] = false
-			else
-				ns.db[key] = not ns.db[key]
-			end
-			ns.Print(("%s：%s"):format(option.label, ns.db[key] and "开 on" or "关 off"))
-			return true
+			return option
 		end
 	end
-	return false
+	return nil
+end
+
+local function SetOption(key, value)
+	local option = FindOption(key)
+	if not option then
+		return false
+	end
+	local on = ns.ParseSwitch(value)
+	if on == nil then
+		on = not ns.db[key]
+	end
+	ns.db[key] = on
+	ns.Print(("%s：%s"):format(option.label, on and "开 on" or "关 off"))
+	return true
+end
+
+-- A click on [开]/[关] in the list switches that option and shows the list again.
+function ns.OnOptionClicked(key)
+	if FindOption(key) then
+		ns.db[key] = not ns.db[key]
+		ns.Print("开关（点 [开]/[关] 切换）：")
+		OptionsStatus()
+	end
 end
 
 local function Help()
 	ns.Print(("中英对照，数据来自游戏版本 %s。用法："):format(data.build or "?"))
 	ns.Print("  /wl 雷霆之怒   查英文名（也可以输入英文查中文）")
 	ns.Print("  /wl ubrs、/wl 黑上   查黑话缩写")
-	ns.Print("  /wl opt        查看开关；/wl opt loot off 关掉一项")
+	ns.Print("  /wl chat       选哪些聊天加注释（比如只要私聊和小队，不要交易频道）")
+	ns.Print("  /wl opt        查看开关；/wl opt loot off 关掉一项。下面点 [开]/[关] 也能切换：")
 	OptionsStatus()
 end
 
@@ -249,6 +278,9 @@ function ns.SlashCommand(message)
 			ns.Print("没有这个开关：" .. key)
 			OptionsStatus()
 		end
+		return
+	elseif command == "chat" then
+		ns.ChatScopeCommand(rest)
 		return
 	end
 	ns.PrintSearch(message)

@@ -11,12 +11,25 @@ ns.defaults = {
 	incoming = true,  -- links in chat get the other language's name after them
 	names = true,     -- English NPC and place names in chat get their Chinese name
 	slang = true,     -- slang and abbreviations in chat get their meaning in Chinese
+	chat = {},        -- kinds of chat and channels switched off for the three above (ChatScope.lua)
 }
+
+local function DefaultValue(key)
+	local value = ns.defaults[key]
+	if type(value) == "table" then
+		local copy = {}
+		for k, v in pairs(value) do
+			copy[k] = v
+		end
+		return copy
+	end
+	return value
+end
 
 -- Until the saved settings are loaded, the defaults apply.
 ns.db = {}
-for key, value in pairs(ns.defaults) do
-	ns.db[key] = value
+for key in pairs(ns.defaults) do
+	ns.db[key] = DefaultValue(key)
 end
 
 -- Colour for the English text the addon adds (light blue).
@@ -74,8 +87,8 @@ local function LoadSettings()
 		WildLinguistDB = {}
 	end
 	for key, value in pairs(ns.defaults) do
-		if WildLinguistDB[key] == nil then
-			WildLinguistDB[key] = value
+		if type(WildLinguistDB[key]) ~= type(value) then
+			WildLinguistDB[key] = DefaultValue(key)
 		end
 	end
 	ns.db = WildLinguistDB
