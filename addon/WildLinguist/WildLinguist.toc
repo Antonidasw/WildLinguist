@@ -13,6 +13,7 @@
 
 Data\Meta.lua
 Data\Items.lua
+Data\Suffixes.lua
 Data\Spells.lua
 Data\Zones.lua
 Data\Npcs.lua

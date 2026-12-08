@@ -26,11 +26,12 @@ local function HideLabel(frame)
 	end
 end
 
+-- The item's ID and the name shown.
 local function ItemIDFromLink(link)
 	if type(link) ~= "string" or not ns.IsUsable(link) then
 		return nil
 	end
-	return tonumber(link:match("|Hitem:(%d+)") or link:match("^item:(%d+)"))
+	return tonumber(link:match("|Hitem:(%d+)") or link:match("^item:(%d+)")), link:match("|h%[(.-)%]|h")
 end
 
 -- Puts label right under the text of the font string nameText, whatever its
@@ -54,8 +55,8 @@ local function PlaceUnder(label, nameText)
 	label:SetWidth(nameText:GetWidth())
 end
 
-local function ShowEnglish(frame, nameText, itemID)
-	local english = ns.db.loot and itemID and ns.GetNames("item", itemID)
+local function ShowEnglish(frame, nameText, itemID, shown)
+	local english = ns.db.loot and itemID and ns.EnglishItem(itemID, shown)
 	if not english or not nameText then
 		HideLabel(frame)
 		return
@@ -69,9 +70,9 @@ end
 -- Need/greed roll frames (GroupLootFrame1..4).
 local function RollItemID(rollID)
 	if GetLootRollItemLink then
-		local id = ItemIDFromLink(GetLootRollItemLink(rollID))
+		local id, shown = ItemIDFromLink(GetLootRollItemLink(rollID))
 		if id then
-			return id
+			return id, shown
 		end
 	end
 	if C_TooltipInfo and C_TooltipInfo.GetLootRollItem then
@@ -100,12 +101,12 @@ local function OnLootRowInitialized(_, row)
 	if not row or not row.Text or not row.GetSlotIndex then
 		return
 	end
-	local itemID
+	local itemID, shown
 	local slot = row:GetSlotIndex()
 	if slot and GetLootSlotLink then
-		itemID = ItemIDFromLink(GetLootSlotLink(slot))
+		itemID, shown = ItemIDFromLink(GetLootSlotLink(slot))
 	end
-	ShowEnglish(row, row.Text, itemID)
+	ShowEnglish(row, row.Text, itemID, shown)
 end
 
 ns.OnRollFrameSetup = OnRollFrameSetup

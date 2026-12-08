@@ -61,7 +61,13 @@ local function AddEnglish(tooltip, info)
 	if not kind then
 		return false
 	end
-	local english = ns.GetNames(kind, id)
+	local english
+	if kind == "item" then
+		local first = type(data.lines) == "table" and data.lines[1]
+		english = ns.EnglishItem(id, first and first.leftText)
+	else
+		english = ns.GetNames(kind, id)
+	end
 	if not english then
 		return false
 	end

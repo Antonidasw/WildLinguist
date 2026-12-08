@@ -134,7 +134,7 @@ cargo build --release --locked --features tauri/custom-protocol
 
 ## 开发
 
-- 数据：`python3 tools/build_data.py` 从 [wago.tools](https://wago.tools) 下载无限最新版本的游戏数据表，再下载固定版本的 pfQuest NPC 表，重新生成 `addon/WildLinguist/Data/*.lua`（物品、法术、地区、NPC，以及聊天里认名字用的 `Mentions.lua`）。游戏更新后跑一次再提交。
+- 数据：`python3 tools/build_data.py` 从 [wago.tools](https://wago.tools) 下载无限最新版本的游戏数据表（无限缺的老物品名用怀旧服的补），再下载固定版本的 pfQuest NPC 表，重新生成 `addon/WildLinguist/Data/*.lua`（物品、法术、地区、NPC，以及聊天里认名字用的 `Mentions.lua`）。游戏更新后跑一次再提交。
 - 黑话：`python3 tools/build_glossary.py` 把 `glossary/slang.txt` 生成 `addon/WildLinguist/Data/Slang.lua`。
 - 伴侣程序的对照表：`python3 tools/build_companion_data.py` 从插件数据生成 `companion/src-tauri/data/names.tsv`（编进程序里）。改了插件数据后跑一次。黑话直接读 `glossary/slang.txt`，不用另外生成。
 - 测试：`lua5.1 tests/run.lua`。测试用 `tests/wow_stubs.lua` 模拟游戏接口，载入真实数据跑，也会检查黑话数据和伴侣程序的对照表是不是最新的。

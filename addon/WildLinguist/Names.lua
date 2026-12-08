@@ -45,6 +45,33 @@ local function Remainder(shown, name)
 	return nil
 end
 
+-- Random items: "of the Bear" after the English name, 野熊之 before the
+-- Chinese one. If shown is name with such a beginning, returns what follows
+-- name in shown, and the English ending.
+local function ChineseSuffix(shown, name)
+	for _, entry in ipairs(data.suffix or {}) do
+		local en, zh = Split(entry)
+		local base = Remainder(shown, zh)
+		local rest = base and Remainder(base, name)
+		if rest then
+			return rest, " " .. en
+		end
+	end
+	return nil
+end
+
+-- The Chinese for the ending that text starts with, or "".
+local function EnglishSuffix(text)
+	for _, entry in ipairs(data.suffix or {}) do
+		local en, zh = Split(entry)
+		local rest = Remainder(text, " " .. en)
+		if rest and not rest:find("^%a") then
+			return zh
+		end
+	end
+	return ""
+end
+
 -- If text starts with a spell's rank in Chinese, such as "（等级 3）" or
 -- " 等级 3", returns it with the rank in English: " (Rank 3)", " Rank 3".
 function ns.EnglishRank(text)
@@ -71,11 +98,18 @@ function ns.EnglishText(kind, id, shown)
 		return nil
 	end
 	local rest = Remainder(shown, chinese) or Remainder(shown, ns.GetClientName(kind, id))
+	local suffix = ""
+	if not rest and kind == "item" then
+		rest, suffix = ChineseSuffix(shown, chinese)
+		if not rest then
+			rest, suffix = ChineseSuffix(shown, ns.GetClientName(kind, id))
+		end
+	end
 	if rest then
 		if kind == "spell" then
 			rest = ns.EnglishRank(rest)
 		end
-		return english .. rest
+		return english .. suffix .. rest
 	end
 	return nil
 end
@@ -88,11 +122,26 @@ function ns.OtherLanguageName(kind, id, shown)
 		return nil
 	end
 	local client = ns.GetClientName(kind, id)
-	if Remainder(shown, english) then
-		return client or chinese
+	local rest = Remainder(shown, english)
+	if rest then
+		local name = client or chinese
+		if kind == "item" then
+			name = EnglishSuffix(rest) .. name
+		end
+		return name
 	end
 	if Remainder(shown, chinese) or Remainder(shown, client) then
 		return english
 	end
-	return nil
+	return kind == "item" and ns.EnglishText(kind, id, shown) or nil
+end
+
+-- The English name of an item, with its random ending if shown, the name the
+-- game shows, has one.
+function ns.EnglishItem(id, shown)
+	local english = ns.GetNames("item", id)
+	if english and type(shown) == "string" and ns.IsUsable(shown) then
+		return ns.EnglishText("item", id, shown) or english
+	end
+	return english
 end

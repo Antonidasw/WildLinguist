@@ -89,6 +89,26 @@ Test("spell links and several links in one message are converted", function()
 	Eq(ns.ConvertOutgoing(text), SpellLink(133, "Fireball") .. " and " .. ItemLink(2589, "Linen Cloth"))
 end)
 
+Test("random items and items missing from Forever's data", function()
+	local zh, en = "野熊之公正护腰", "Righteous Waistguard of the Bear"
+	Eq(ns.GetNames("item", 10067), "Righteous Waistguard", "base name")
+	Eq(ns.ConvertOutgoing(ItemLink(10067, zh)), ItemLink(10067, en), "sent")
+	Eq(ns.ConvertOutgoing(ItemLink(10067, "公正护腰")), ItemLink(10067, "Righteous Waistguard"), "sent without ending")
+	Eq(ns.OtherLanguageName("item", 10067, zh), en, "Chinese link")
+	Eq(ns.OtherLanguageName("item", 10067, en), zh, "English link")
+	local tooltip = wow.Tooltip({ type = Enum.TooltipDataType.Item, id = 10067, lines = { { leftText = zh } } })
+	tooltip:AddLine(zh)
+	wow.RunLinePostCalls(Enum.TooltipDataLineType.ItemName, tooltip)
+	Eq(tooltip.lines[2], en, "tooltip")
+	local row = wow.LootRow(1, wow.FontString(150, 30, "TOP", 13))
+	wow.lootLinks[1] = ItemLink(10067, zh)
+	wow.InitLootRow(row)
+	Eq(row.fontStrings[1].text, en, "loot")
+	wow.lootLinks[1] = nil
+	local odd = ItemLink(10067, "野熊之别的")
+	Eq(ns.ConvertOutgoing(odd), odd, "another name")
+end)
+
 Test("a spell's rank is sent in English", function()
 	for _, rank in ipairs({ "（等级 3）", "(等级 3)", " (等级3)", "（等级\194\1603）" }) do
 		Eq(ns.ConvertOutgoing(SpellLink(133, "火球术" .. rank)), SpellLink(133, "Fireball (Rank 3)"), "in the link")

@@ -3,7 +3,9 @@
 
 Item, spell and zone names come from the game's own DB2 tables as published by
 wago.tools, in the enUS and zhCN locales, for the WoW: Forever product
-(``wowf``).
+(``wowf``). Forever's client data lacks the names of some 10,000 old items that
+are in the game (the server sends them); those come from Classic Era
+(``wow_classic_era``), where they have the same IDs.
 
 NPC names are mostly not in the game's DB2 tables (the server sends them), so
 they come from pfQuest's database of level 60 NPCs (MIT licence, pinned
@@ -27,6 +29,7 @@ import sys
 import urllib.request
 
 PRODUCT = "wowf"
+ERA_PRODUCT = "wow_classic_era"
 LOCALES = ("enUS", "zhCN")
 API = "https://wago.tools"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -35,6 +38,7 @@ DEFAULT_OUT = os.path.join(ROOT, "addon", "WildLinguist", "Data")
 # (table, name column)
 TABLES = {
     "ItemSparse": "Display_lang",
+    "ItemNameDescription": "Description_lang",
     "SpellName": "Name_lang",
     "Map": "MapName_lang",
     "AreaTable": "AreaName_lang",
@@ -73,11 +77,11 @@ def fetch(url):
         return resp.read()
 
 
-def latest_build():
+def latest_build(product=PRODUCT):
     builds = json.loads(fetch(API + "/api/builds"))
-    entries = builds.get(PRODUCT) or []
+    entries = builds.get(product) or []
     if not entries:
-        sys.exit("wago.tools lists no builds for product %r" % PRODUCT)
+        sys.exit("wago.tools lists no builds for product %r" % product)
     return entries[0]["version"]
 
 
@@ -224,6 +228,24 @@ def write_list(path, key, what, tables, rows, build):
         for en_name, zh_name in rows:
             f.write("%s,\n" % lua_string(en_name + "\t" + zh_name))
         f.write("}\n")
+
+
+def build_items(build, era_build, cache):
+    """id -> (en, zh) for items; how many of them are from Classic Era."""
+    en, zh = load_pair("ItemSparse", build, cache)
+    items = pairs_by_id(en, zh)
+    exists = load_table("Item", "ID", "enUS", build, cache)
+    era = pairs_by_id(*load_pair("ItemSparse", era_build, cache))
+    extra = {rid: names for rid, names in era.items() if rid in exists and rid not in en}
+    items.update(extra)
+    return items, len(extra)
+
+
+def build_suffixes(build, cache):
+    """(en, zh) of the endings of random items: "of the Bear", 野熊之, which
+    the Chinese client puts before the name."""
+    rows = pairs_by_id(*load_pair("ItemNameDescription", build, cache)).values()
+    return sorted({(en, zh) for en, zh in rows if en.startswith("of ") and zh.endswith("之")})
 
 
 def build_npcs(build, cache):
@@ -374,17 +396,22 @@ ns.data = ns.data or {{}}
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--build", help="game build, e.g. 1.60.1.71309 (default: latest %s build)" % PRODUCT)
+    ap.add_argument("--era-build", help="Classic Era build (default: latest %s build)" % ERA_PRODUCT)
     ap.add_argument("--out", default=DEFAULT_OUT, help="output folder (default: %(default)s)")
     ap.add_argument("--cache", help="folder to keep downloaded CSVs in and reuse them from")
     args = ap.parse_args()
 
     build = args.build or latest_build()
-    print("build", build, file=sys.stderr)
+    era_build = args.era_build or latest_build(ERA_PRODUCT)
+    print("build", build, "and", era_build, file=sys.stderr)
     os.makedirs(args.out, exist_ok=True)
 
-    items = pairs_by_id(*load_pair("ItemSparse", build, args.cache))
+    items, era_items = build_items(build, era_build, args.cache)
     write_by_id(os.path.join(args.out, "Items.lua"), "item", "item names by item ID",
-                "ItemSparse", items, build)
+                "ItemSparse; missing names from %s %s" % (ERA_PRODUCT, era_build), items, build)
+    suffixes = build_suffixes(build, args.cache)
+    write_list(os.path.join(args.out, "Suffixes.lua"), "suffix", "endings of random items' names",
+               "ItemNameDescription", suffixes, build)
 
     spells = pairs_by_id(*load_pair("SpellName", build, args.cache))
     write_by_id(os.path.join(args.out, "Spells.lua"), "spell", "spell names by spell ID",
@@ -414,8 +441,8 @@ def main():
         f.write("ns.data = ns.data or {}\n")
         f.write("ns.data.build = %s\n" % lua_string(build))
 
-    print("items %d, spells %d, zones %d, npcs %d (+%d encounters), chat names %d" % (
-        len(items), len(spells), len(zones), len(npcs), extra, len(mentions)), file=sys.stderr)
+    print("items %d (%d from Classic Era), suffixes %d, spells %d, zones %d, npcs %d (+%d encounters), chat names %d" % (
+        len(items), era_items, len(suffixes), len(spells), len(zones), len(npcs), extra, len(mentions)), file=sys.stderr)
 
 
 if __name__ == "__main__":
