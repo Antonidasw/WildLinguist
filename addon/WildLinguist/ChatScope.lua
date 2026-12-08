@@ -120,12 +120,13 @@ end
 local function Entries()
 	local entries, listed = {}, {}
 	for _, group in ipairs(GROUPS) do
-		entries[#entries + 1] = { key = group.key, label = ("%s (%s)"):format(group.label, group.key) }
+		entries[#entries + 1] = { key = group.key, name = group.label, label = ("%s (%s)"):format(group.label, group.key) }
 		listed[group.key] = true
 	end
 	for _, channel in ipairs(JoinedChannels()) do
 		if not listed[channel.key] then
-			entries[#entries + 1] = { key = channel.key, label = ("频道 %d. %s"):format(channel.number, channel.name) }
+			local name = ("%d. %s"):format(channel.number, channel.name)
+			entries[#entries + 1] = { key = channel.key, channel = true, name = name, label = "频道 " .. name }
 			listed[channel.key] = true
 		end
 	end
@@ -137,7 +138,8 @@ local function Entries()
 	end
 	table.sort(stored)
 	for _, key in ipairs(stored) do
-		entries[#entries + 1] = { key = key, label = ("频道 %s（现在不在这个频道）"):format(StoredChannelName(key)) }
+		local name = ("%s（现在不在这个频道）"):format(StoredChannelName(key))
+		entries[#entries + 1] = { key = key, channel = true, name = name, label = "频道 " .. name }
 	end
 	return entries
 end
@@ -166,6 +168,12 @@ local function PrintScope()
 end
 
 ns.PrintChatScope = PrintScope
+
+local function Changed()
+	if ns.RefreshOptions then
+		ns.RefreshOptions()
+	end
+end
 
 local function Set(key, on)
 	if type(ns.db.chat) ~= "table" then
@@ -241,7 +249,7 @@ function ns.ChatScopeCommand(args)
 			ns.Print("请写 /wl chat all on 或 /wl chat all off")
 			return
 		end
-		ns.db.chat = on and {} or { ["*"] = false }
+		ns.SetChatScopeAll(on)
 		ns.Print(on and "聊天注释：全部打开。" or "聊天注释：全部关掉。用 /wl chat 名字 on 单独打开想要的。")
 		return
 	end
@@ -255,6 +263,7 @@ function ns.ChatScopeCommand(args)
 		on = not IsOn(key)
 	end
 	Set(key, on)
+	Changed()
 	ns.Print(("%s：%s"):format(LabelOf(key), on and "开 on" or "关 off"))
 end
 
@@ -264,5 +273,26 @@ function ns.OnChatScopeClicked(key)
 		return
 	end
 	Set(key, not IsOn(key))
+	Changed()
 	PrintScope()
+end
+
+-- For the settings panel: everything that can be switched, in list order,
+-- as { key, name, on, channel }.
+function ns.ChatScopeEntries()
+	local entries = Entries()
+	for _, entry in ipairs(entries) do
+		entry.on = IsOn(entry.key)
+	end
+	return entries
+end
+
+function ns.SetChatScope(key, on)
+	Set(key, on)
+end
+
+-- All on clears every setting; all off also covers channels joined later.
+function ns.SetChatScopeAll(on)
+	ns.db.chat = on and {} or { ["*"] = false }
+	Changed()
 end

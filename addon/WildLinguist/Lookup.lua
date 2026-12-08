@@ -201,14 +201,34 @@ end
 ns.OnLinkClicked = OnLinkClicked
 
 -- Settings: /wl opt <name> on|off
+-- label: in chat; short and tip: in the settings panel (Options.lua).
 local OPTIONS = {
-	{ key = "tooltip", label = "鼠标提示里显示英文名（物品、法术、NPC）" },
-	{ key = "loot", label = "拾取窗口、Roll 点框显示英文名" },
-	{ key = "outgoing", label = "发出的物品/法术链接换成英文" },
-	{ key = "incoming", label = "聊天里的链接后面加另一种语言" },
-	{ key = "names", label = "聊天里的英文 NPC 名、地名后面加中文" },
-	{ key = "slang", label = "聊天里的黑话、缩写后面加中文" },
+	{ key = "tooltip", label = "鼠标提示里显示英文名（物品、法术、NPC）",
+		short = "鼠标提示（物品、法术、NPC）",
+		tip = "鼠标指着物品、法术、NPC 时，中文名下面多一行英文名。" },
+	{ key = "loot", label = "拾取窗口、Roll 点框显示英文名",
+		short = "拾取窗口、Roll 点框",
+		tip = "拾取窗口和需求/贪婪框里，中文名下面直接显示英文名，不用悬停。" },
+	{ key = "outgoing", label = "发出的物品/法术链接换成英文",
+		short = "发出的物品、法术链接换成英文",
+		tip = "Shift+点击发到聊天里的物品、法术链接，队友看到的是英文名。" },
+	{ key = "incoming", label = "聊天里的链接后面加另一种语言",
+		short = "链接后面加另一种语言",
+		tip = "英文链接后面加灰色的中文名，中文链接（比如拾取消息）后面加英文名。" },
+	{ key = "names", label = "聊天里的英文 NPC 名、地名后面加中文",
+		short = "英文 NPC 名、地名后面加中文",
+		tip = "比如 anyone seen Hogger? 显示成 anyone seen Hogger(霍格)?" },
+	{ key = "slang", label = "聊天里的黑话、缩写后面加中文",
+		short = "黑话、缩写后面加中文",
+		tip = "比如 LF1M UBRS 显示成 LF1M(缺1人) UBRS(黑上)。" },
 }
+ns.OPTIONS = OPTIONS
+
+local function Changed()
+	if ns.RefreshOptions then
+		ns.RefreshOptions()
+	end
+end
 
 -- A clickable [开]/[关] that switches the option.
 local function SwitchLink(key, on)
@@ -241,6 +261,7 @@ local function SetOption(key, value)
 		on = not ns.db[key]
 	end
 	ns.db[key] = on
+	Changed()
 	ns.Print(("%s：%s"):format(option.label, on and "开 on" or "关 off"))
 	return true
 end
@@ -249,6 +270,7 @@ end
 function ns.OnOptionClicked(key)
 	if FindOption(key) then
 		ns.db[key] = not ns.db[key]
+		Changed()
 		ns.Print("开关（点 [开]/[关] 切换）：")
 		OptionsStatus()
 	end
@@ -256,6 +278,7 @@ end
 
 local function Help()
 	ns.Print(("中英对照，数据来自游戏版本 %s。用法："):format(data.build or "?"))
+	ns.Print("  /wl            打开设置面板（也在 Esc → 选项 → 插件里，或点小地图旁的插件按钮）")
 	ns.Print("  /wl 雷霆之怒   查英文名（也可以输入英文查中文）")
 	ns.Print("  /wl ubrs、/wl 黑上   查黑话缩写")
 	ns.Print("  /wl chat       选哪些聊天加注释（比如只要私聊和小队，不要交易频道）")
@@ -265,6 +288,9 @@ end
 
 function ns.SlashCommand(message)
 	message = ns.Trim(message or "")
+	if message == "" and ns.OpenOptions and ns.OpenOptions() then
+		return
+	end
 	if message == "" or message == "help" or message == "?" then
 		Help()
 		return

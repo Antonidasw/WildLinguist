@@ -2,11 +2,14 @@
 ## Title: WildLinguist
 ## Title-zhCN: WildLinguist 中英对照
 ## Notes: Shows English names of items, spells and NPCs next to Chinese ones, sends item/spell links in English, and adds Chinese after English NPC names, place names and slang in chat. For the Simplified Chinese client on English-speaking realms.
-## Notes-zhCN: 在简体中文客户端里显示物品、法术、NPC 的英文名，发出的链接自动换成英文，聊天里的英文 NPC 名、地名和黑话缩写加中文。/wl 查中英对照。
-## Version: 0.4.0
+## Notes-zhCN: 在简体中文客户端里显示物品、法术、NPC 的英文名，发出的链接自动换成英文，聊天里的英文 NPC 名、地名和黑话缩写加中文。/wl 打开设置面板，/wl 加中文或英文查中英对照。
+## Version: 0.5.0
 ## Author: WildLinguist contributors
 ## SavedVariables: WildLinguistDB
 ## IconTexture: Interface\Icons\INV_Misc_Book_09
+## AddonCompartmentFunc: WildLinguist_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: WildLinguist_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: WildLinguist_OnAddonCompartmentLeave
 
 Data\Meta.lua
 Data\Items.lua
@@ -25,3 +28,4 @@ ChatLinks.lua
 Tooltip.lua
 Loot.lua
 Lookup.lua
+Options.lua

@@ -10,6 +10,9 @@ local wow = {
 	lootLinks = {},
 	secret = {},
 	channels = {},
+	addonCategories = {},
+	openedCategory = nil,
+	inCombat = false,
 	shift = false,
 }
 
@@ -31,6 +34,10 @@ function wow.FontString(width, height, justifyV, stringHeight)
 	local fs = { width = width or 100, height = height or 12, justifyV = justifyV or "MIDDLE",
 		stringHeight = stringHeight or 12, shown = true }
 	function fs:SetJustifyH() end
+	function fs:SetFontObject(font) self.font = font end
+	function fs:GetStringWidth() return 6 * #(self.text or "") end
+	function fs:SetShown(shown) self.shown = shown and true or false end
+	function fs:IsShown() return self.shown end
 	function fs:SetJustifyV(v) self.justifyV = v end
 	function fs:GetJustifyV() return self.justifyV end
 	function fs:SetWordWrap() end
@@ -48,24 +55,105 @@ function wow.FontString(width, height, justifyV, stringHeight)
 	return fs
 end
 
-function wow.Frame()
-	local frame = { events = {}, scripts = {}, fontStrings = {} }
+function wow.Frame(frameType, parent)
+	local frame = { frameType = frameType or "Frame", parent = parent, events = {}, scripts = {},
+		fontStrings = {}, children = {}, shown = true, enabled = true }
 	function frame:RegisterEvent(event) self.events[event] = true end
 	function frame:UnregisterEvent(event) self.events[event] = nil end
 	function frame:SetScript(name, fn) self.scripts[name] = fn end
-	function frame:CreateFontString()
+	function frame:CreateFontString(_, _, font)
 		local fs = wow.FontString()
+		fs.font = font
 		self.fontStrings[#self.fontStrings + 1] = fs
 		return fs
+	end
+	function frame:Show()
+		if not self.shown then
+			self.shown = true
+			if self.scripts.OnShow then
+				self.scripts.OnShow(self)
+			end
+		end
+	end
+	function frame:Hide() self.shown = false end
+	function frame:IsShown() return self.shown end
+	function frame:SetShown(shown)
+		if shown then self:Show() else self:Hide() end
+	end
+	function frame:SetSize(w, h) self.width, self.height = w, h end
+	function frame:SetPoint(...) self.point = { ... } end
+	function frame:ClearAllPoints() self.point = nil end
+	function frame:SetHitRectInsets(...) self.hitRectInsets = { ... } end
+	function frame:Enable() self.enabled = true end
+	function frame:Disable() self.enabled = false end
+	function frame:SetEnabled(enabled) self.enabled = enabled and true or false end
+	function frame:IsEnabled() return self.enabled end
+	if frame.frameType == "CheckButton" then
+		frame.checked = false
+		frame.Text = wow.FontString()
+		function frame:SetChecked(checked) self.checked = checked and true or false end
+		function frame:GetChecked() return self.checked end
+	elseif frame.frameType == "Button" then
+		function frame:SetText(text) self.text = text end
+		function frame:GetText() return self.text end
+	end
+	-- What a mouse click does: check buttons change state first.
+	function frame:Click()
+		assert(self.enabled, "clicked a disabled control")
+		if self.frameType == "CheckButton" then
+			self.checked = not self.checked
+		end
+		if self.scripts.OnClick then
+			self.scripts.OnClick(self, "LeftButton")
+		end
+	end
+	if parent and parent.children then
+		parent.children[#parent.children + 1] = frame
 	end
 	return frame
 end
 
-function CreateFrame()
-	local frame = wow.Frame()
+function CreateFrame(frameType, _, parent)
+	local frame = wow.Frame(frameType, parent)
 	eventFrames[#eventFrames + 1] = frame
 	return frame
 end
+
+GameTooltip = {
+	SetOwner = function() end,
+	SetText = function() end,
+	AddLine = function() end,
+	Show = function() end,
+	Hide = function() end,
+}
+
+function InCombatLockdown()
+	return wow.inCombat
+end
+
+-- Settings panel ------------------------------------------------------------------
+
+Settings = {
+	RegisterCanvasLayoutCategory = function(frame, name)
+		local category = { frame = frame, name = name, id = 1000 + #wow.addonCategories }
+		function category:GetID() return self.id end
+		return category, {}
+	end,
+	RegisterAddOnCategory = function(category)
+		wow.addonCategories[#wow.addonCategories + 1] = category
+	end,
+	OpenToCategory = function(id)
+		wow.openedCategory = id
+		for _, category in ipairs(wow.addonCategories) do
+			if category.id == id then
+				category.frame:Show()
+				if category.frame.OnRefresh then
+					category.frame:OnRefresh()
+				end
+			end
+		end
+	end,
+}
 
 function wow.Fire(event, ...)
 	for _, frame in ipairs(eventFrames) do

@@ -564,6 +564,163 @@ Test("/wl opt switches settings", function()
 	Eq(WildLinguistDB, ns.db, "saved variable")
 end)
 
+-- Settings panel ---------------------------------------------------------------
+
+local panel = ns.optionsPanel
+
+local function OpenPanel()
+	panel:Hide()
+	SlashCmdList.WILDLINGUIST("")
+end
+
+local function Control(label, frameType)
+	for _, child in ipairs(panel.children) do
+		local text = child.frameType == "CheckButton" and child.Text:GetText() or child.text
+		if child.frameType == (frameType or "CheckButton") and child.shown and text == label then
+			return child
+		end
+	end
+	error(("no %s labelled %q"):format(frameType or "check box", label), 2)
+end
+
+local function ScopeBoxes()
+	local boxes = {}
+	for _, child in ipairs(panel.children) do
+		if child.frameType == "CheckButton" and child.shown and child.key then
+			boxes[#boxes + 1] = child
+		end
+	end
+	return boxes
+end
+
+Test("the settings panel is listed under add-ons", function()
+	Eq(#wow.addonCategories, 1, "one category")
+	Eq(wow.addonCategories[1].name, "WildLinguist 中英对照", "name")
+	Eq(wow.addonCategories[1].frame, panel, "panel")
+end)
+
+Test("/wl opens the settings panel, /wl help prints the commands", function()
+	wow.openedCategory = nil
+	OpenPanel()
+	Eq(wow.openedCategory, wow.addonCategories[1].id, "opened")
+	Eq(panel:IsShown(), true, "shown")
+	Eq(#wow.printed, 0, "nothing printed")
+	SlashCmdList.WILDLINGUIST("help")
+	Has(wow.printed[2], "设置面板", "help mentions the panel")
+end)
+
+Test("in combat, /wl says it cannot open the panel", function()
+	wow.inCombat = true
+	wow.openedCategory = nil
+	SlashCmdList.WILDLINGUIST("")
+	Eq(wow.openedCategory, nil, "not opened")
+	Has(wow.printed[1], "战斗中", "told")
+	wow.inCombat = false
+end)
+
+Test("the add-on button by the minimap opens the panel", function()
+	wow.openedCategory = nil
+	panel:Hide()
+	WildLinguist_OnAddonCompartmentClick("WildLinguist", "LeftButton")
+	Eq(wow.openedCategory, wow.addonCategories[1].id, "opened")
+end)
+
+Test("panel check boxes show and switch the six settings", function()
+	OpenPanel()
+	local slang = Control("黑话、缩写后面加中文")
+	Eq(slang:GetChecked(), true, "on at first")
+	slang:Click()
+	Eq(ns.db.slang, false, "switched off")
+	slang:Click()
+	Eq(ns.db.slang, true, "on again")
+	local loot = Control("拾取窗口、Roll 点框")
+	loot:Click()
+	Eq(ns.db.loot, false, "loot off")
+	loot:Click()
+	Eq(ns.db.loot, true, "loot on")
+end)
+
+Test("the panel lists kinds of chat and the channels joined, and switches them", function()
+	wow.channels = CHANNELS
+	OpenPanel()
+	Eq(Control("私聊"):GetChecked(), true, "whispers")
+	local trade = Control("2. 交易")
+	Eq(trade:GetChecked(), true, "trade on")
+	Control("5. World")
+	trade:Click()
+	Eq(ns.db.chat["zone:2"], false, "trade off")
+	Eq(Annotated("CHAT_MSG_CHANNEL", "LFM UBRS", ChannelArgs(2, "交易 - 奥格瑞玛", 2)), false, "no notes in trade")
+	Control("全部取消", "Button"):Click()
+	Eq(ns.db.chat["*"], false, "all off")
+	for _, box in ipairs(ScopeBoxes()) do
+		Eq(box:GetChecked(), false, box.Text:GetText())
+	end
+	Control("全部勾选", "Button"):Click()
+	Eq(next(ns.db.chat), nil, "all on, nothing stored")
+	for _, box in ipairs(ScopeBoxes()) do
+		Eq(box:GetChecked(), true, box.Text:GetText())
+	end
+end)
+
+Test("chat boxes are greyed out while all chat notes are off", function()
+	wow.channels = CHANNELS
+	OpenPanel()
+	for _, key in ipairs({ "incoming", "names", "slang" }) do
+		ns.db[key] = false
+	end
+	ns.RefreshOptions()
+	Eq(Control("私聊"):IsEnabled(), false, "greyed out")
+	Eq(Control("全部取消", "Button"):IsEnabled(), false, "button too")
+	Control("链接后面加另一种语言"):Click()
+	Eq(Control("私聊"):IsEnabled(), true, "back once one is on")
+	ns.db.names, ns.db.slang = true, true
+	ns.RefreshOptions()
+end)
+
+Test("/wl chat and /wl opt update the open panel", function()
+	wow.channels = CHANNELS
+	OpenPanel()
+	SlashCmdList.WILDLINGUIST("chat guild off")
+	Eq(Control("公会"):GetChecked(), false, "guild")
+	SlashCmdList.WILDLINGUIST("opt tooltip off")
+	Eq(Control("鼠标提示（物品、法术、NPC）"):GetChecked(), false, "tooltip")
+	SlashCmdList.WILDLINGUIST("opt tooltip on")
+	ns.SetChatScopeAll(true)
+end)
+
+Test("the panel's defaults button turns everything back on", function()
+	OpenPanel()
+	ns.db.outgoing = false
+	SlashCmdList.WILDLINGUIST("chat all off")
+	panel:OnDefault()
+	Eq(ns.db.outgoing, true, "option")
+	Eq(next(ns.db.chat), nil, "chat scope")
+	Eq(Control("发出的物品、法术链接换成英文"):GetChecked(), true, "shown on")
+end)
+
+Test("channels that do not fit are left to /wl chat", function()
+	local many = {}
+	for i = 1, 20 do
+		many[i] = { i, "Channel" .. i, 0 }
+	end
+	wow.channels = many
+	OpenPanel()
+	local lowest = 0
+	for _, box in ipairs(ScopeBoxes()) do
+		lowest = math.min(lowest, box.point[3])
+	end
+	Eq(lowest >= -560, true, "rows stay on the panel")
+	local told = false
+	for _, fs in ipairs(panel.fontStrings) do
+		if fs.shown and (fs.text or ""):find("放不下", 1, true) then
+			told = true
+		end
+	end
+	Eq(told, true, "says some are left out")
+	wow.channels = CHANNELS
+	panel:Hide()
+end)
+
 Test("nothing went wrong at start-up", function()
 	Eq(#wow.startupErrors, 0, "start-up errors")
 end)
