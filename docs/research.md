@@ -13,6 +13,7 @@
 | 2026-12-08 | 鼠标提示可以交给 WoWeuCN Plus，但**光靠鼠标提示不够**，常用界面要不用悬停就能看到中文名 |
 | 2026-12-08 | 成本不敏感（作者每月有 API 额度），默认用 Claude Haiku 5.5，质量优先；但仍兼容所有服务商，供开源用户自带 key |
 | 2026-12-08 | 伴侣程序**优先兼容 macOS**，常驻内存目标 **200 MB 以内** |
+| 2026-12-08 | 担心：把中文附在英文下面，物品和装备属性读起来仍然慢。**待定**：先测美服无限能不能把客户端切成简体中文（路线 A），不行再做整张提示中文化（路线 B），见 §4.0 |
 
 ---
 
@@ -23,7 +24,10 @@
    - 它**不碰游戏进程、不读游戏文件、不往游戏里发任何东西**，用的是 OBS、Discord 屏幕共享、系统截图同一套系统接口。
    - 副本内外都能用，不受插件加密限制的影响。
    - 原来设想的另外两条路都放弃：「插件画色块」在副本内无效，而且属于插件刻意向外输出数据；「读聊天日志」在无限上可能要等退出游戏才写入，而且暴雪曾专门修改战斗日志的写入时机来对付游戏外的实时工具。
-3. **不用悬停就能看到中文名。** 插件在拾取、掷骰、商人、任务奖励、拍卖行、专业、目标框体等界面直接显示「英文（中文）」。官方简中数据现成（国服同步上线），不需要 AI。鼠标提示和任务文本交给 WoWeuCN Plus。
+3. **看得快的关键：只有名字需要英文（用来跟人沟通），属性和效果最好直接是中文。** 有两条路线：
+   - **路线 A（最优，先验证）：** 把客户端文本语言切成简体中文。整个游戏都变成官方简中，插件反过来补英文名，并把你发出去的物品链接转成英文。
+   - **路线 B（退路）：** 保持英文客户端，插件把整张提示替换成中文，只有名字保留双语。
+   - 两条路线都会在拾取、掷骰等界面做免悬停双语名称。官方简中数据现成（国服同步上线），不需要 AI。
 4. **回复助手零风险：** 输入中文 → 得到英文候选 → 复制到剪贴板 → 自己粘贴发送。副本里同样能用。
 5. **伴侣程序用 Tauri 2（Rust）**：macOS 和 Windows 一套代码。在 Mac 上用系统自带的屏幕捕获（ScreenCaptureKit）和文字识别（Vision），**200 MB 以内是合理且可达的目标**。
 6. **兼容所有 AI：** 实现「OpenAI 兼容接口」和「Anthropic 原生接口」两种协议即可。默认 Claude Haiku 5.5。
@@ -34,7 +38,7 @@
 
 | 痛点 | 具体场景 | 解决方式 | 需要 AI？ |
 |---|---|---|---|
-| 英文专有名词看不懂，而且不想一个个悬停 | 拾取、掷骰（有时间限制）、商人、任务奖励、拍卖行、专业配方、目标框体、地名、聊天里的物品链接 | **免悬停双语显示**（§4.1）；鼠标提示和任务交给 WoWeuCN Plus | **否** |
+| 英文专有名词和装备属性看不懂，而且不想一个个悬停 | 物品提示里的属性和效果（+15 Stamina、Equip: …、Chance on hit: …、套装效果），以及拾取、掷骰（有时间限制）、商人、任务奖励、拍卖行、专业配方、目标框体、地名、聊天里的物品链接 | 路线 A 或 B 让提示直接读中文（§4.0）；**免悬停双语名称**（§4.1） | **否** |
 | 别人说的话看不懂（**副本内外都要**） | 缩写（LFM、WTS、UBRS、ress、oom、inc）、口语、整句，还有法语、西语等其他语言 | 屏幕识字 + AI 整句翻译 + 术语表；离线黑话词典兜底 | 是（词典部分否） |
 | 不知道怎么回复 | 想表达一句中文，不知道怎么说 | ① 离线快捷短语（插件内菜单）<br>② AI 回复助手：中文 → 英文候选 + 回译 → 剪贴板 | 短语否 / 自由句是 |
 | 单词不会拼 | 想说「逐风者」「黑上」但不知道英文 | 离线反查：`/wl 黑石塔上层` 显示 Upper Blackrock Spire (UBRS)；物品和法术可以直接把链接插进输入框 | **否** |
@@ -83,7 +87,7 @@
 
 | 项目 | 做什么 | 和我们的关系 |
 |---|---|---|
-| **WoWeuCN Plus** | 无限的简中任务文本，以及物品、法术、NPC 中文名的鼠标提示；有中英双语模式；数据绑定客户端版本 | **鼠标提示和任务交给它**。检测到它已加载时，我们就不往鼠标提示里加中文 |
+| **WoWeuCN Plus** | 无限的简中任务文本，以及物品、法术、NPC 中文名的鼠标提示；有中英双语模式；数据绑定客户端版本 | 路线 A（中文客户端）用不到它。路线 B 时任务文本交给它；提示由我们整张中文化，检测到它已加载时避免重复 |
 | **AzerLingo** | 鼠标指向时按 Ctrl+C，弹出英文名和 Wowhead 链接 | 「查英文名」的思路一样；我们做的是中文反查英文，加插入链接 |
 | **Forever Translate** | 西、葡、俄、德、法常见词后面附英文提示；整句翻译要装开源的 Windows 桌面程序 | 不覆盖中文 |
 | **Dragoman** / **One World Translator** | 离线词典式翻译 | 只翻已知词条，不能翻任意整句 |
@@ -103,7 +107,7 @@
 │ A3 反查与插入：/wl 黑上 → Upper Blackrock Spire (UBRS)；物品/法术可插入链接     │
 │ A4 黑话词典：悬停解释 LFM / UBRS / ress / WB…（离线）                             │
 │ A5 快捷短语：分类菜单（组队/副本/交易/社交），点一下插入英文                      │
-│ （鼠标提示和任务中文 → WoWeuCN Plus）                                             │
+│ A6 提示：路线 A 补英文名 + 发出的链接转英文；路线 B 整张提示中文化（§4.0）        │
 └──────────────────────────────────────────────────────────────────────────────────┘
           ▲ 用户自己按 Enter → ⌘V → Enter                   │ 屏幕画面（系统录屏接口，只读）
           │                                                 ▼
@@ -118,6 +122,36 @@
 ```
 
 插件和伴侣程序**之间没有任何通信**，两边各自独立工作。只装插件也有完整的离线功能。
+
+### 4.0 物品提示怎么读得快：两条路线
+
+**问题：** WoWeuCN Plus 是把中文**附在英文下面**，提示变成两倍长；基础属性行（+15 Stamina、Two-Hand、Requires Level 60）也未必翻译。对母语是中文的人来说，最快的读法是：**属性和效果只看中文，只有名字中英双语**，名字留英文是为了跟队友沟通。
+
+#### 路线 A：客户端切成简体中文，插件反过来补英文（最优，先验证）
+
+- 多篇中文教程说，美服（正式服）可以在战网里把「文本语言」改成简体中文，会额外下载 1 GB 多的语言包。但**无限的美服是否允许、能不能正常登录，没有找到确认**。过去有人在美服怀旧服选简中后，登录时报「服务器语言与客户端不一致」。**你在战网设置里试一下就知道（几分钟）。**
+- 能用的话：
+  - **整个游戏都是官方简中**：物品属性、装备效果、套装、任务、天赋、法术书、界面。读得最快，零翻译误差，零维护，这是暴雪自带的设置，没有风险。
+  - **插件的工作反过来做**：
+    - 提示第一行补英文名，拾取、掷骰等界面显示「雷霆之怒 / Thunderfury」；
+    - `/wl` 查英文名；
+    - **把你发出去的物品链接转成英文**：物品链接显示的是发送者客户端的语言，不转的话队友会看到中文，已有插件 NativeLinks 做的就是这件事；
+    - 副本外，别人发的英文链接后面附中文。
+  - 聊天翻译和回复助手不变（伴侣程序截屏识字）。
+- 待验证：
+  - 副本内（插件限制下），发出去的链接还能不能转成英文。转不了的话，可以在伴侣程序的回复助手里自动带英文名。
+  - 中文客户端里的聊天框，截屏识字的效果。
+
+#### 路线 B：保持英文客户端，插件把整张提示中文化（退路）
+
+- 名字行：「Thunderfury, Blessed Blade of the Windseeker / 雷霆之怒，逐风者的祝福之剑」。
+- 基础属性行：用中英两份官方界面字符串（GlobalStrings）做对照，例如 `+%d Stamina` 对应 `+%d 耐力`，按格式匹配英文行、提取数字、套进中文模板。
+- 装备、使用、击中时的效果：用客户端法术说明的简中模板，把英文行里的数字填进去。
+- 套装效果、需求等级、耐久、售价等同理。
+- 难点：边角情况多，每个补丁要回归。提示以外的界面（角色面板、天赋、法术书、增益效果）仍然是英文，任务文本靠 WoWeuCN Plus。
+- 分阶段做：① 名字双语 → ② 基础属性（价值高、难度中）→ ③ 效果描述 → ④ 套装等其他。
+
+**建议：先花几分钟验证路线 A。能用就选 A，插件和伴侣程序的工作量都小得多，阅读体验也最好。**
 
 ### 4.1 免悬停双语名称（插件）
 
@@ -274,6 +308,7 @@
 ## 10. 路线图
 
 **Phase 0：技术验证（1～2 周，需要在作者的 Mac 上运行游戏）**
+0. **（最先做，几分钟）** 在战网里把魔兽世界：无限的文本语言切成简体中文，看能不能正常登录美服、能不能正常组队和聊天。结果决定走路线 A 还是 B（§4.0）。
 1. **识字原型**：ScreenCaptureKit 截聊天框 + Vision 识字，测准确率和延迟，覆盖开放世界、地下城、团本和战斗中。
 2. **Tauri 内存实测**：一个空壳程序加覆盖层加热键弹窗，确认 Mac 上常驻在 200 MB 以内。
 3. **覆盖层**：测透明、置顶、鼠标穿透，能否盖在全屏和窗口化全屏的魔兽上。
@@ -297,9 +332,10 @@
 
 ## 11. 还需要拍板的决定
 
-1. **Phase 0 的实测需要在你的 Mac 上跑游戏。** 我可以先把识字原型、Tauri 空壳、插件测试代码写好，你在本机运行，把结果（截图、数字）发回来。
-2. **双语名称的默认格式**：「English（中文）」还是「中文 / English」？
-3. **第一个交付物**：先做纯插件（Phase 1，直接解决「看不懂物品名」），还是先做回复助手（Phase 2a）？
+1. **路线 A 还是 B**：取决于 Phase 0 第 0 步，美服无限能不能用简体中文客户端。
+2. **Phase 0 的实测需要在你的 Mac 上跑游戏。** 我可以先把识字原型、Tauri 空壳、插件测试代码写好，你在本机运行，把结果（截图、数字）发回来。
+3. **双语名称的默认格式**：「English（中文）」还是「中文 / English」？
+4. **第一个交付物**：先做纯插件（Phase 1），还是先做回复助手（Phase 2a）？
 
 ---
 
@@ -309,6 +345,8 @@
 - 无限的插件限制：[WoW Forever Addon Restrictions](https://wowforevertierlist.com/addons/restrictions)；[WoW Forever Addon Development Guide: Interface 16001](https://wowforeverguides.com/addons/developers)；[Patch 1.60.1 API changes](https://warcraft.wiki.gg/wiki/Patch_1.60.1/API_changes)；[Secret Values](https://warcraft.wiki.gg/wiki/Secret_Values)；[Combat Philosophy and Addon Disarmament in Midnight（暴雪）](https://news.blizzard.com/en-us/article/24246290/combat-philosophy-and-addon-disarmament-in-midnight)
 - 暴雪对游戏外实时工具的态度：[Combat log changes with patch 10.2 — measures to prevent out-of-game overlays（Wowhead）](https://pt.wowhead.com/pt/news/combat-log-changes-with-patch-10-2-measures-to-prevent-out-of-game-overlays-335813)；[Blizzard says they'll crack down on combat overlays（PC Gamer）](https://www.pcgamer.com/wows-ui-arms-race-rages-on-as-blizzard-says-theyll-crack-down-on-sparkly-new-combat-overlays)；[Mein-MMO](https://mein-mmo.de/en/wow-has-introduced-a-nasty-trick-against-many-addons-and-programs,1057395)
 - 聊天日志：[Warchest Companion（读无限的 WoWChatLog.txt）](https://github.com/spifft/warchest-companion)；[ForeverGuild（无限可能退出时才写入）](https://github.com/pacco971/ForeverGuild)；[LoggingChat](https://warcraft.wiki.gg/wiki/API_LoggingChat)
+- 美服切简体中文客户端：[魔兽世界美服有中文吗（B 站）](https://www.bilibili.com/read/cv32060050/)；[国际服中文设置教程（B 站）](https://www.bilibili.com/read/cv22881332/)；[美服怀旧服选简中后无法登录（暴雪论坛）](https://us.forums.blizzard.com/en/wow/t/265438/1)；[Changing Your Text Language（暴雪客服）](https://us.support.blizzard.com/en/article/11417)
+- 物品链接的语言：[NativeLinks（发出的链接转英文）](https://www.curseforge.com/wow/addons/nativelinks)；[LinkTranslate（收到的链接转成本地语言）](https://www.curseforge.com/wow/addons/link-translate)；[WoWInterface：链接文字由发送者客户端决定](https://wowinterface.com/forums/showthread.php?p=322803)
 - 无限上的同类插件：[WoWeuCN Plus](https://www.curseforge.com/wow/addons/woweucn-plus)；[AzerLingo](https://www.curseforge.com/wow/addons/azerlingo)；[Forever Translate](https://www.curseforge.com/wow/addons/forever-translate)；[Dragoman](https://www.curseforge.com/wow/addons/dragoman)；[One World Translator](https://www.curseforge.com/wow/addons/one-world-translator)；[LamboGuide](https://www.curseforge.com/wow/addons/lamboguide)
 - 技术参考：[Parley](https://www.curseforge.com/wow/addons/parley)；[BabelChat](https://www.curseforge.com/wow/addons/babelchat)；[Azeroth Companion](https://awesome.ecosyste.ms/projects/github.com%2Fnardo86%2Fazeroth-companion)
 - Mac 支持：[World of Warcraft functionality on Macs](https://warcraft.wiki.gg/wiki/World_of_Warcraft_functionality_on_Macs)；[Mac-ever（为 Apple Silicon 上的无限做的插件）](https://www.curseforge.com/wow/addons/mac-ever)
