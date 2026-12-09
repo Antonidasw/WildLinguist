@@ -1,42 +1,66 @@
-# WildLinguist
+# WildLinguist 中英对照
 
-给在美服玩《魔兽世界：无限》（WoW: Forever）的中文玩家用的插件。客户端用简体中文，插件补上官方英文名，这样就能跟英文玩家说同一个名字。
+给在美服玩《魔兽世界：无限》（WoW: Forever）、用简体中文客户端的玩家。
 
-分两部分，各自独立，可以只装插件：
+用中文客户端打美服，常碰到这几件事：
 
-- **插件**（v0.5，`addon/`）：游戏里补英文名、给黑话加中文。不用 AI，不用配 key。
-- **伴侣程序**（v0.1，`companion/`，Mac 和 Windows）：回复助手把你的中文变成英文；聊天翻译读你框选的聊天框，把别人的英文翻成中文，副本里也能用。要用你自己的 AI key。见[伴侣程序](#伴侣程序)。
+- 队友打一串 `LF1M UBRS need tank, HOJ HR pst`，看不懂；
+- 想说「谁要雷霆之怒」，不知道英文名叫什么；
+- 你 Shift+点 发出去的物品链接是中文，老外看不懂。
 
-设计和调研记录在 [docs/research.md](docs/research.md)。
+WildLinguist 就是解决这些的。
 
-## 插件功能
+## 两样东西，按需要装
 
-- **鼠标提示**：物品、法术和 NPC 的中文名下面，多一行浅蓝色的英文名。
-- **拾取窗口、需求/贪婪掷骰框**：中文名下面直接显示英文名，不用悬停。
-- **发出的链接自动换成英文**：Shift+点击物品或法术发到聊天里，队友看到的是英文名（比如 [Thunderfury, Blessed Blade of the Windseeker]），不是一串他们看不懂的中文。
-- **聊天里的链接补另一种语言**：英文链接后面加灰色的中文名，中文链接（比如拾取消息）后面加英文名。副本里的聊天暴雪不让插件读，这一项在副本里不起作用。
-- **聊天里的英文 NPC 名、地名加中文**：`anyone seen Hogger?` 会显示成 `anyone seen Hogger(霍格)?`。老外常说半个名字，这些也认得：`Drakkisath`（达基萨斯将军）、`VanCleef`（艾德温·范克里夫）、`Rend Blackhand`（大酋长雷德·黑手）、`Mankrik's wife`、`stormwind`、`the barrens`。为了不误标普通英文，只有一个单词的 NPC 名要写成大写开头（`Hogger` 认，`hogger` 不认），副本首领和地名不限大小写。副本里不起作用。
-- **黑话、缩写加中文**：聊天里的 `LF1M UBRS need heals, pst` 会显示成 `LF1M(缺1人) UBRS(黑上) need heals(治疗), pst(私聊我)`。词典有两百多条，覆盖副本、团本、主城、组队、拾取分配、买卖、职业天赋、战斗和聊天缩写。和链接补名一样，副本里不起作用。
-- **选哪些聊天加注释**：上面三项（链接补名、NPC 名和地名、黑话）默认所有聊天都加。不想要的可以关：私聊、小队、团队、公会、说话/喊话、拾取消息，还有每个频道（综合、交易、寻求组队、自定义频道）都能单独关。在设置面板里勾选就行。交易频道在哪个主城都算同一项。
-- **设置面板**：所有开关都能点，不用打命令。三种打开方式：输入 `/wl`；Esc →「选项」→「插件」→ WildLinguist 中英对照；或者点小地图旁边的插件按钮。
-- **`/wl` 中英互查**：`/wl 炉石` 查英文，`/wl hearthstone` 查中文，覆盖黑话、物品、法术、NPC、地区和副本。`/wl 黑上` 能查到 UBRS，`/wl 出售` 能查到 WTS，回话时不会拼就查。点结果里的英文，会填进聊天框；Shift+点放物品链接。
+|  | 游戏插件 | 伴侣程序 |
+|---|---|---|
+| 是什么 | 装进游戏的插件，跟别的插件一样 | 在电脑上单独运行的小程序（Mac 和 Windows） |
+| 能做什么 | 物品、法术、NPC 旁边显示英文名；发出去的链接自动变成英文；聊天里的黑话、缩写后面加中文；游戏里中英互查 | 把别人说的英文翻成中文，副本里也能用；把你想说的中文变成英文；查单词 |
+| 花钱吗 | 免费 | 翻译要用 AI，需要你自己的 AI 账号，用多少付多少，一般一小时几美分。只查词的话免费 |
+| 好装吗 | 复制一个文件夹，5 分钟 | 现在还没有打包好的安装包，要照着步骤自己编译，第一次大约半小时 |
 
-名字不是机器翻译。物品、法术、地区来自游戏自己的数据表（简中和英文两套）。NPC 名字大部分不在游戏数据表里（由服务器发给客户端），所以用开源插件 [pfQuest](https://github.com/shagu/pfQuest) 整理的原版 NPC 中英对照，再用无限数据表里有的 NPC 和副本首领名校正（比如旧译「绿皮队长」改成现在的「绿皮船长」）。少数 NPC 的中文可能还是旧译名，鼠标提示里的中文名一定以游戏为准。
+两个互不依赖，只装一个也能用。**建议先装插件**，玩一阵还想看懂聊天，再装伴侣程序。
 
-## 安装插件
+---
 
-1. 把 `addon/WildLinguist` 整个文件夹复制到无限的插件目录：
-   - Mac：`/Applications/World of Warcraft/_forever_/Interface/AddOns/`
-   - Windows：`World of Warcraft\_forever_\Interface\AddOns\`
+## 一、游戏插件
 
-   找不到的话，在战网里选《魔兽世界：无限》，点齿轮 →「在访达中显示」（Windows 是「在资源管理器中显示」）。
-   复制完应该是 `AddOns/WildLinguist/WildLinguist.toc`，不要多套一层文件夹。
-2. 完全退出游戏再进（新装的插件 `/reload` 不一定认）。
-3. 在角色选择界面左下角的「插件」里确认 WildLinguist 已勾选。如果显示「过期」，勾选「加载过期插件」。
+### 装上以后能看到什么
 
-## 插件命令
+- **鼠标提示**：物品、法术、NPC 的中文名下面多一行浅蓝色的英文名。
+- **拾取窗口和掷骰框**：不用把鼠标移上去，中文名下面直接显示英文名。
+- **发出去的链接自动变英文**：Shift+点「雷霆之怒」发到队伍里，队友看到的是 [Thunderfury, Blessed Blade of the Windseeker]。
+- **聊天里的黑话加中文**：`LF1M UBRS need heals, pst` 显示成 `LF1M(缺1人) UBRS(黑上) need heals(治疗), pst(私聊我)`。收录了两百多条，副本、团本、组队、拾取、买卖、职业、战斗、聊天缩写都有。
+- **聊天里的人名、地名加中文**：`anyone seen Hogger?` 显示成 `anyone seen Hogger(霍格)?`。老外常说半个名字（`VanCleef`、`Drakkisath`、`Mankrik's wife`），也认得出来。
+- **聊天里的链接补另一种语言**：英文链接后面加中文名，中文链接后面加英文名。
+- **中英互查**：输入 `/wl 炉石` 查英文，`/wl hearthstone` 查中文，`/wl 黑上` 能查到 UBRS，`/wl 出售` 能查到 WTS。点结果里的英文会填进聊天框。
 
-设置面板里都能点，下面这些命令是给习惯打字的人用的。
+名字不是机器翻译的，都是官方译名：物品、法术、地名来自游戏自己的数据，NPC 名来自整理好的原版中英对照表。
+
+> 副本里的聊天，暴雪不让插件读，所以聊天里加中文这几项在副本里不起作用（鼠标提示、拾取、掷骰、发链接照常）。想在副本里看懂聊天，要用伴侣程序。
+
+### 安装插件
+
+1. **下载**：在这个项目的 GitHub 页面，点绿色的「Code」按钮 →「Download ZIP」，下载后解压。
+2. **找到游戏的插件文件夹**：打开战网，选《魔兽世界：无限》，点「开始游戏」旁边的齿轮 →「在访达中显示」（Windows 是「在资源管理器中显示」），然后依次打开 `_forever_` → `Interface` → `AddOns`。没有 `AddOns` 文件夹就自己新建一个。
+3. **复制**：把解压出来的 `addon` 文件夹里的 `WildLinguist` 文件夹，整个复制进 `AddOns`。
+
+   复制完应该是 `AddOns/WildLinguist/WildLinguist.toc`，中间不要多一层文件夹。
+4. **完全退出游戏，再重新进**。
+5. 在选角色的界面，点左下角的「插件」，确认 WildLinguist 打了勾。如果写着「过期」，把上面的「加载过期插件」勾上。
+
+### 设置
+
+所有开关都在设置面板里点，不用记命令。三种打开方法：
+
+- 在聊天框输入 `/wl`；
+- Esc →「选项」→「插件」→「WildLinguist 中英对照」；
+- 点小地图旁边的插件按钮。
+
+不想让某些聊天加中文（比如交易频道太吵），在面板右边取消勾选就行。私聊、小队、团队、公会、说话/喊话、拾取消息，以及每个频道，都能单独开关。
+
+<details>
+<summary>给喜欢打命令的人：全部命令</summary>
 
 | 命令 | 作用 |
 | --- | --- |
@@ -51,104 +75,209 @@
 | `/wl opt` | 看开关，点 [开]/[关] 切换 |
 | `/wl opt outgoing off` | 关掉一项：`tooltip` 鼠标提示、`loot` 拾取和掷骰框、`outgoing` 发出的链接、`incoming` 聊天链接补名、`names` 聊天里的 NPC 名和地名、`slang` 黑话加中文 |
 
-## 插件安全
+</details>
 
-插件只用暴雪提供给插件的正常接口：改鼠标提示用 TooltipDataProcessor，改发出的文字用聊天框发送前给插件留的事件 `ChatFrame.OnEditBoxPreSendText`，拾取窗口和掷骰框只是在暴雪的框上加一行字。不读写游戏内存，不自动发消息，不替你点任何按钮。
+---
 
-## 伴侣程序
+## 二、伴侣程序
 
-在电脑上单独运行的小程序，常驻在 Mac 的菜单栏或 Windows 任务栏右下角的通知区域（图标是一个「译」字气泡）。它和插件互不通信，只装其中一个也能用。下面的快捷键按 Mac 写，Windows 上 <kbd>⌥</kbd> 是 <kbd>Alt</kbd>，<kbd>⌘V</kbd> 是 <kbd>Ctrl+V</kbd>。
+伴侣程序是电脑上单独运行的一个小程序，开着以后常驻在 Mac 屏幕顶上的菜单栏，或者 Windows 右下角的通知区域（图标是一个「译」字气泡）。它不碰游戏，只「看」你屏幕上框出来的那一小块聊天框，所以副本里也能用。
 
-### 功能
+下面的快捷键都是默认的，在设置里能改。Mac 上 <kbd>Alt</kbd> 就是 <kbd>⌥ Option</kbd>，<kbd>Ctrl+V</kbd> 是 <kbd>⌘V</kbd>。
 
-- **回复助手**：在游戏里按 <kbd>⌥T</kbd> 弹出输入框，打中文（比如「谁要雷霆之怒，roll 一下」），回车后给出两个英文版本：正常版和缩写版（像 `anyone need Thunderfury? roll`），每个都附一句回译，方便你确认意思没跑。选一个按回车，自动复制并回到游戏，你在游戏里按 <kbd>⏎</kbd> <kbd>⌘V</kbd> <kbd>⏎</kbd> 发出去。物品、法术、NPC、地名和黑话按官方对照表换成英文，不让 AI 自己编。超过 255 个字符（游戏一条消息的上限）会提醒你。
-- **聊天翻译**：在屏幕上框住游戏的聊天框，伴侣程序每 0.7 秒看一眼框里的画面，有新消息就在本机识别文字，把别人说的英文送去翻译，结果显示在一个半透明的覆盖层里。
-  - **三个挡位**，在设置、托盘菜单或覆盖层上换：
-    - **全翻译**：每句英文都翻成中文。默认只显示「谁：译文」，想看原文在设置里勾「显示原文」。
-    - **AI 辅助**：给看得懂一些英文的人。原文照常显示，下面一行是 AI 的说明：这句话想干什么、是什么语气（开玩笑、反话、吐槽、着急、骂人……），黑话顺带讲清楚。比如 `nice pull lol` 下面是「反话：嘲讽有人乱拉怪（pull）」，`LF1M UBRS need tank, HOJ HR pst` 下面是「在招坦克打黑上（UBRS）；正义之手（HOJ）已被预定，别 roll；想去就密他」。一看就懂的消息和中文消息不显示。
-    - **词典辅助**：不读聊天，覆盖层变成查词框，见下面的「查词」。
-  - 说话内容里有中文就不翻（频道前缀、插件注释和物品链接不算）。
-  - **关键词提醒**：填 `UBRS`、`黑莲花` 这类词，命中的消息标成金色；公共频道可以只看命中的。
-  - **只翻你框选的区域**。可以框多个（比如一个队伍窗口、一个密语窗口），每个单独开关。框外的画面不截取、不识字、不发出去。
-  - 框里也不是每行都翻：中文的行、你自己说的话、看不出是聊天的行都跳过。
-  - 副本里照样能用：它看的是屏幕，不是游戏数据。
-  - <kbd>⌥⇧T</kbd> 暂停 / 继续。覆盖层可以拖动、改大小，锁定后鼠标点得穿。
-- **查词**（「词典辅助」挡位）：按 <kbd>⌥⇧T</kbd> 打开查词框，输入英文或中文。先查游戏黑话，再查游戏里的名字（物品、法术、NPC、地名），最后查通用词典（[ECDICT](https://github.com/skywind3000/ECDICT) 里最常用的约 3.7 万个词）。比如查 `ninja`，第一条是黑话「黑装备」，词典里的「日本武士」排在后面；查「奥格瑞玛」得到 `Orgrimmar`。英文变形也认（`pulled` 会找到 `pull`），打一半会列出开头相同的词。点一条就复制它的英文。不读聊天、不用 AI、不联网、不花钱。查词时覆盖层要能点、能打字，所以这个挡位不能锁定；在框里打字时再按一次 <kbd>⌥⇧T</kbd> 就关掉。
-- **用量统计**：设置里能看今天和累计用了多少 token，估算花了多少钱。
-- **AI 服务商随便选**：Claude（默认 Haiku 5.5，便宜又快）、OpenAI、DeepSeek、Google Gemini、通义千问、Kimi、智谱 GLM、OpenRouter、本机的 Ollama，或者任何 OpenAI 兼容接口。模型和接口地址都能改，设置里有「测试连接」。
+### 回复助手：把中文变成英文
 
-### 安装（Mac，从源码编译）
+在游戏里按 <kbd>Alt+T</kbd>，弹出一个输入框。打中文，比如「黑上还缺个坦，来的密我」，按回车，给你两个英文版本：
 
-要求 macOS 14 以上。现在还没有打包好的下载，需要自己编译，大约十分钟：
+- **正常版**：`LF1M tank for UBRS, whisper me if you want to come`
+- **缩写版**：像老玩家那样说，`LF1M UBRS need tank pst`
 
-1. 装命令行工具：`xcode-select --install`
-2. 装 Rust：照 [rustup.rs](https://rustup.rs) 上的一行命令装，装完重开终端。
-3. 装 Tauri 命令行：`cargo install tauri-cli --version "^2" --locked`
-4. 编译：
+每个版本下面都有一句翻回来的中文，看看意思对不对。选一个按回车，它会自动复制并回到游戏，你在游戏里按 <kbd>回车</kbd> 打开聊天框，<kbd>Ctrl+V</kbd> 粘贴，再按 <kbd>回车</kbd> 发出去。
+
+物品、法术、NPC、地名和黑话按官方对照表换成英文，不让 AI 自己编。太长（超过游戏一条消息的 255 个字符）会提醒你。
+
+<img src="docs/images/reply.png" width="420" alt="回复助手：输入中文，给出正常版和缩写版两个英文版本">
+
+### 看懂聊天：三个挡位
+
+在屏幕上框住游戏的聊天框，伴侣程序每隔不到一秒看一眼，有新消息就把别人说的英文送去 AI，结果显示在一个半透明的小窗口（覆盖层）里。挡位在设置、菜单栏图标或者覆盖层上随时换：
+
+**全翻译**：每句英文都翻成中文。英文不太行的选这个。
+
+<img src="docs/images/overlay-full.png" width="420" alt="全翻译：每句都翻成中文">
+
+**AI 辅助**：给能看懂一些英文、但看不懂黑话和弦外之音的人。原文照常显示，下面一行是 AI 的说明：这句话想干什么、是什么语气（开玩笑、反话、吐槽、着急、骂人……），黑话顺带讲清楚。一看就懂的消息不加说明，也不显示。
+
+<img src="docs/images/overlay-assist.png" width="420" alt="AI 辅助：原文下面一行讲意图和语气">
+
+**词典辅助**：不读聊天，也不用 AI，覆盖层变成一个查词框，见下一节。
+
+另外：
+
+- **只翻你框住的地方**。可以框好几块（比如一个队伍聊天窗口、一个密语窗口），每块单独开关。框外面的画面它不看。
+- 中文消息、你自己说的话不翻。
+- **关键词提醒**：填上 `UBRS`、`黑莲花` 这样的词，提到它的消息会标成金色，交易这类公共频道还可以只看提到它的。
+- 按 <kbd>Alt+Shift+T</kbd> 暂停 / 继续。
+
+### 查词（词典辅助挡位）
+
+按 <kbd>Alt+Shift+T</kbd> 打开查词框，输入英文或中文都行，不用 AI、不联网、不花钱。
+
+先查游戏黑话，再查游戏里的名字（物品、法术、NPC、地名），最后查普通词典（3.7 万个常用词）。所以查 `ninja`，第一条是黑话「黑装备」，词典里的「日本武士」排在后面；查「奥格瑞玛」能得到 `Orgrimmar`。只打一半也会列出开头相同的词，点一条就复制它的英文。
+
+<img src="docs/images/overlay-lookup.png" width="420" alt="查词：ninja 先显示黑话「黑装备」，再显示词典释义">
+
+查词时覆盖层要能点、能打字，所以这个挡位下「锁定」按钮是灰的。在框里打字时再按一次 <kbd>Alt+Shift+T</kbd> 就关掉。
+
+### AI 账号和费用
+
+翻译和回复要用 AI。这个项目是开源的，不提供 AI，**每个人用自己的 AI 账号**：
+
+1. 去一家 AI 服务商的网站注册，充一点钱（一般几美元就能用很久）。
+2. 在网站上创建一个 **API key**：一串像密码一样的字符，伴侣程序拿它以你的名义用 AI，费用记在你的账上。
+3. 把 key 粘贴进伴侣程序的设置里。设置里有「去服务商网站拿 key」的按钮，会直接打开对应的网页。
+
+API key 跟密码一样，不要发给别人，也不要贴到网上。
+
+**支持哪些服务商**：Claude（默认，用 Haiku 5.5，又快又便宜）、OpenAI、DeepSeek、Google Gemini、通义千问、Kimi、智谱 GLM、OpenRouter，以及在自己电脑上跑的 Ollama（免费，但要电脑够强）。其他兼容 OpenAI 接口的服务也能填。
+
+**大概花多少**：按作者估算，默认的 Claude Haiku 5.5 翻一小时聊天（按每小时几百句算）大约 3～14 美分，回复助手用一次不到 1 美分。设置里能看到今天和累计用了多少、大约花了多少钱，具体以服务商的账单为准。查词完全免费。
+
+### 安装伴侣程序（Mac）
+
+要求 macOS 14 或更新。现在还没有打包好的安装包，要自己编译。不难，照着做就行，主要是等。
+
+先在这个项目的 GitHub 页面点绿色的「Code」→「Download ZIP」，下载后解压。
+
+然后打开「终端」：按 <kbd>⌘ 空格</kbd>，输入「终端」，回车。下面每一步都是把一行命令粘贴进终端，按回车，等它跑完：
+
+1. 装苹果的开发工具（会弹出窗口，点「安装」）：
    ```sh
-   cd companion/src-tauri
+   xcode-select --install
+   ```
+2. 装 Rust（编译用的工具）。看到提示直接按回车选默认，装完**关掉终端再重新打开**：
+   ```sh
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+   ```
+3. 装打包工具（要几分钟）：
+   ```sh
+   cargo install tauri-cli --version "^2" --locked
+   ```
+4. 进到程序的文件夹：输入 `cd`，**后面打一个空格**，然后把解压出来的文件夹里的 `companion` → `src-tauri` 文件夹拖进终端窗口，按回车。
+5. 编译（第一次要十几分钟）：
+   ```sh
    cargo tauri build
    ```
-5. 把 `companion/src-tauri/target/release/bundle/macos/WildLinguist.app` 拖进「应用程序」文件夹，打开。
+6. 编译好以后，在访达里打开 `src-tauri` → `target` → `release` → `bundle` → `macos`，把里面的 **WildLinguist** 拖进「应用程序」文件夹，然后打开它。
 
-### 安装（Windows，从源码编译）
+### 安装伴侣程序（Windows）
 
-要求 Windows 10（2004）以上。装好 [Rust](https://rustup.rs)（MSVC 或 GNU 工具链都行，GNU 还要 [WinLibs](https://winlibs.com) 的 MinGW），然后：
+要求 Windows 10（2004 版）或 Windows 11。
 
-```powershell
-cd companion\src-tauri
-cargo build --release --locked --features tauri/custom-protocol
-```
+1. 在这个项目的 GitHub 页面点绿色的「Code」→「Download ZIP」，下载后解压。
+2. 装 Rust（编译用的工具）：去 [rustup.rs](https://rustup.rs) 下载 `rustup-init.exe` 并运行。它会提示要装 Visual Studio 的编译工具，选第 1 项让它自动装；装好以后回到黑窗口，再选第 1 项（默认安装）。
+3. 打开解压出来的文件夹，进到 `companion` → `src-tauri`。点资源管理器顶上的地址栏，输入 `powershell`，按回车，会在这个文件夹打开一个蓝色窗口。
+4. 把下面这行粘贴进去，按回车，等它编译完（第一次要十几分钟）：
+   ```powershell
+   cargo build --release --locked --features tauri/custom-protocol
+   ```
+5. 编译好的程序在 `src-tauri\target\release\wildlinguist-companion.exe`。可以把它复制到任何地方（比如桌面），双击打开。
 
-用 GNU 工具链时，把 `target\release` 里的 `wildlinguist-companion.exe` 和 `WebView2Loader.dll` 放进同一个文件夹，双击 exe。
-
-- 截屏用 GDI，识字用 Windows 自带的文字识别（中文和英文各读一遍再合并），都在本机完成。要用 Windows 中文和英语语言包里的「光学字符识别」，没装的话识别时会提示怎么装。
-- 覆盖层和回复窗口不会出现在截图和录屏里，免得伴侣程序读到自己的译文。设置窗口只在翻译运行时不出现；暂停翻译时可以正常截图。识别结果也可以在设置页点「复制」，直接贴出来。
-- 多块屏幕、缩放比例不同（比如一块 100%、一块 150%）也能用，框选区域会记住它所在屏幕的缩放。
-- 每次打开都会弹出设置窗口：Windows 常把托盘图标收起来，这样能看到它已经在运行。再双击 exe 也只会把设置窗口叫出来，不会开第二个。
-
-### 第一次打开
+### 第一次设置
 
 第一次打开会弹出设置窗口：
 
-1. **选 AI 服务商，粘贴你的 API key**（「去服务商网站拿 key」会打开对应的网页），点「测试连接」。
-2. **开屏幕录制权限**（聊天翻译要用，只有 Mac 需要）：点「去开启」，在 系统设置 → 隐私与安全性 → 屏幕与系统录音 里打开 WildLinguist，然后从菜单栏图标退出伴侣程序再重新打开。
-3. **框选翻译区域**：点「框选翻译区域」，在游戏的聊天框上拖一个框。框好后设置页会显示识别出来的文字，带「译」的就是会被翻译的行。
-4. 点「开始翻译」。
+1. **选 AI 服务商，粘贴 API key**，点「测试连接」，看到「连接成功」就好了。
+2. **（只有 Mac）开屏幕录制权限**：点「去开启」，在「系统设置 → 隐私与安全性 → 屏幕与系统录音」里打开 WildLinguist，然后点菜单栏的「译」图标 →「退出」，再重新打开伴侣程序。
+3. **框住聊天框**：点「框选翻译区域」，在游戏的聊天框上拖一个框。框好以后，设置页会显示认出来的文字，标「译」的行就是会翻译的。
+4. 选好挡位，点「开始翻译」（词典辅助挡位是「打开查词框」，不用框选）。
 
-游戏里这样设置，识别更准：
+**游戏里这样设置，认字更准：**
 
-- 在聊天标签上点右键 →「创建新窗口」，只勾想翻译的频道（小队、团队、密语……），交易、综合这类刷屏的不勾，然后框选这个窗口。
-- 打开聊天时间戳（Esc →「设置」→「社交」→「聊天时间戳」）。有时间戳，伴侣程序才分得清哪些是新消息。
-- 聊天字号调大一点，底色调深一点。
+- 单开一个聊天窗口专门翻译：在聊天标签上点右键 →「创建新窗口」，只勾你想看的频道（小队、团队、密语……），交易、综合这种刷屏的别勾，然后框住这个窗口。
+- 打开聊天时间戳：Esc →「设置」→「社交」→「聊天时间戳」。
+- 聊天字体调大一点，背景调深一点（聊天标签右键 →「底色」）。
 - 游戏用「窗口化全屏」，覆盖层才能盖在游戏上面。
 
-几点说明：
+**覆盖层怎么用**：拖顶上的标题条移动，拖边缘改大小。点「锁定」以后鼠标会穿过它点到游戏里，标题条也藏起来；要解锁，点菜单栏 / 通知区域的「译」图标，把「锁定覆盖层」的勾去掉。
 
-- 编译出来的程序没有苹果开发者签名，只在你自己的电脑上用没问题。每次重新编译，系统可能会再问一次屏幕录制权限和钥匙串访问，允许就行（如果设置里的权限显示没开，在系统设置里把旧的 WildLinguist 删掉再加一次）。
-- 聊天翻译（屏幕识字）支持 Mac 和 Windows。回复助手在 Linux 上也编译运行过。
-- 快捷键在设置里能改。如果提示快捷键被占用，换一个就行。
+---
 
-### 隐私和安全
+## 常见问题
 
-- **API key 存在系统钥匙串里**，不写进任何文件，只发给你选的那家服务商。伴侣程序不连任何别的服务器。开发时也可以用环境变量 `WILDLINGUIST_API_KEY` 提供 key。
-- **发给 AI 的只有两样**：框选区域里识别出的聊天文字（连同前几句做上下文），和你在回复助手里输入的话。截图本身不发出去，识字在本机用系统自带的功能完成（Mac 的 Vision，Windows 的文字识别）。「词典辅助」挡位不读聊天，查词只在本机查，什么也不发。
-- **不碰游戏**：不读游戏内存，不读游戏文件，不往游戏里发按键，不替你发言。它截屏用的是系统给截图和录屏软件用的接口（Mac 的 ScreenCaptureKit，Windows 的 GDI），而且只截你框的那块。
-- 设置存在 `settings.json`，用量统计存在 `usage.json`（只有数字），都在 Mac 的 `~/Library/Application Support/app.wildlinguist.companion/` 或 Windows 的 `%APPDATA%\app.wildlinguist.companion\` 里，里面没有 key。
+**会不会封号？**
+插件只用暴雪开放给插件的正常功能，跟其他聊天、鼠标提示类插件一样。伴侣程序完全不碰游戏：不读游戏内存，不改游戏文件，不替你按键，也不替你发言。它截屏用的是系统给截图、直播软件用的功能，而且只截你框住的那一小块。任何第三方工具都没法百分之百保证，但它做的事和截图软件、直播软件是一样的。
 
-## 补充黑话词典
+**副本里能用吗？**
+伴侣程序能，它看的是屏幕，不是游戏数据。插件的聊天加中文在副本里不起作用（暴雪限制），鼠标提示、拾取、掷骰、发链接照常。
 
-词典在 [glossary/slang.txt](glossary/slang.txt)，一行一条，文件开头写了格式。漏了词、解释不对，直接改这个文件，然后运行 `python3 tools/build_glossary.py` 重新生成插件数据，一起提交。
+**我的聊天会发到哪里？**
+只发给你自己选的那家 AI 服务商，而且只有框里认出来的文字和你在回复助手里打的话，截图本身不发。伴侣程序不连别的任何服务器。查词挡位什么都不发。
 
-## 开发
+**覆盖层盖不住游戏 / 看不到。**
+把游戏改成「窗口化全屏」。还是不行的话，看看是不是关掉了：点「译」图标 →「翻译聊天」。
 
-- 数据：`python3 tools/build_data.py` 从 [wago.tools](https://wago.tools) 下载无限最新版本的游戏数据表（无限缺的老物品名用怀旧服的补），再下载固定版本的 pfQuest NPC 表，重新生成 `addon/WildLinguist/Data/*.lua`（物品、法术、地区、NPC，以及聊天里认名字用的 `Mentions.lua`）。游戏更新后跑一次再提交。
-- 黑话：`python3 tools/build_glossary.py` 把 `glossary/slang.txt` 生成 `addon/WildLinguist/Data/Slang.lua`。
-- 伴侣程序的对照表：`python3 tools/build_companion_data.py` 从插件数据生成 `companion/src-tauri/data/names.tsv`（编进程序里）。改了插件数据后跑一次。黑话直接读 `glossary/slang.txt`，不用另外生成。
-- 伴侣程序查词用的通用词典：`python3 tools/build_dictionary.py` 下载 ECDICT（约 66 MB，也可以用 `--input` 指定已经下好的 `ecdict.csv`），挑出常用词，去掉医学、化学、计算机之类的专业释义，生成 `companion/src-tauri/data/dictionary.tsv`（约 2 MB，编进程序里）。
-- 测试：`lua5.1 tests/run.lua`。测试用 `tests/wow_stubs.lua` 模拟游戏接口，载入真实数据跑，也会检查黑话数据和伴侣程序的对照表是不是最新的。
-- 伴侣程序：`cd companion/src-tauri && cargo test` 跑测试，`cargo tauri dev` 带界面运行。Rust 代码在 `src/`，界面是 `companion/ui/` 里的纯 HTML/JS，不用 Node。Mac 专用的截屏和识字在 `src/capture/macos.rs`。
+**翻译漏了几句，或者认错字。**
+按上面「游戏里这样设置」调一下：单开聊天窗口、开时间戳、字大一点、背景深一点。框好以后可以在设置里点「看看识别出什么」检查。
+
+**快捷键没反应。**
+可能被别的程序占用了，设置里会提示。换一个组合键就行。
+
+**Windows 提示「没装文字识别」。**
+打开 Windows 的「设置 → 时间和语言 → 语言和区域」，给中文和英语都装上「光学字符识别」。
+
+**Windows 上找不到「译」图标。**
+点任务栏右下角的 ^ 小箭头，图标常被收在里面。伴侣程序每次打开都会弹出设置窗口，就是为了让你知道它已经在运行了；再双击一次程序也只会把设置窗口叫出来，不会开两个。
+
+**Windows 上截图、录屏里看不到覆盖层。**
+这是故意的：覆盖层和回复窗口不进截图，免得伴侣程序把自己的译文当成聊天又读一遍。设置窗口只在翻译运行时才不进截图。认出来的文字可以在设置页点「复制」，直接贴给别人看。
+
+**Windows 打开后窗口一片空白。**
+装一下微软的「Microsoft Edge WebView2 Runtime」（Windows 11 自带，有些旧的 Windows 10 没有）。
+
+**Mac 每次重新编译，又要给一次权限。**
+正常。自己编译的程序没有苹果开发者签名，系统会再问一次屏幕录制权限和钥匙串访问，允许就行。如果设置里还显示没开，在系统设置里把旧的 WildLinguist 删掉再加一次。
+
+---
+
+## 隐私
+
+- **API key 存在系统钥匙串里**（Mac 的钥匙串、Windows 的凭据管理器），不写进任何文件，只发给你选的那家服务商。
+- **发给 AI 的只有两样**：框里认出来的聊天文字（带上前面几句，让 AI 知道在聊什么），和你在回复助手里打的话。认字在你电脑上用系统自带的功能完成，截图不发出去。
+- 设置和用量统计（只有数字）存在 `settings.json` 和 `usage.json` 里，位置是 Mac 的 `~/Library/Application Support/app.wildlinguist.companion/`、Windows 的 `%APPDATA%\app.wildlinguist.companion\`。里面没有 key。
+
+## 帮忙补黑话
+
+黑话词典在 [glossary/slang.txt](glossary/slang.txt)，一行一条，文件开头写了格式。漏了词、解释不对，欢迎直接改这个文件提交，或者开个 issue 告诉我们。
+
+---
+
+## 给开发者
+
+设计和调研记录在 [docs/research.md](docs/research.md)。插件 v0.5（`addon/`），伴侣程序 v0.1（`companion/`，Tauri 2）。
+
+**插件**只用暴雪给插件的正常接口：鼠标提示用 TooltipDataProcessor，改发出的文字用聊天框发送前的事件 `ChatFrame.OnEditBoxPreSendText`，拾取窗口和掷骰框只是在暴雪的框上加一行字。
+
+**伴侣程序**：
+- 截屏：Mac 用 ScreenCaptureKit，Windows 用 GDI（BitBlt），都只截框选的那块。认字：Mac 用 Vision；Windows 用 Windows.Media.Ocr，中文、英文各认一遍再按位置合并。
+- Windows 上覆盖层和回复窗口用 SetWindowDisplayAffinity 排除在截图之外；框选区域记下所在屏幕的缩放比例，多块屏幕缩放不同也能算对像素位置。
+- 开发时可以用环境变量 `WILDLINGUIST_API_KEY` 提供 key。
+- Windows 也能用 GNU 工具链编译（要 [WinLibs](https://winlibs.com) 的 MinGW），那样要把 `target\release` 里的 `WebView2Loader.dll` 和 exe 放在同一个文件夹。
+
+**数据和工具**：
+- `python3 tools/build_data.py`：从 [wago.tools](https://wago.tools) 下载无限最新的游戏数据表（无限缺的老物品名用怀旧服的补），再下载固定版本的 pfQuest NPC 表，生成 `addon/WildLinguist/Data/*.lua`（物品、法术、地区、NPC，以及聊天里认名字用的 `Mentions.lua`）。游戏更新后跑一次再提交。
+- `python3 tools/build_glossary.py`：把 `glossary/slang.txt` 生成 `addon/WildLinguist/Data/Slang.lua`。改了黑话词典后跑。
+- `python3 tools/build_companion_data.py`：从插件数据生成伴侣程序的对照表 `companion/src-tauri/data/names.tsv`。改了插件数据后跑。伴侣程序直接读 `glossary/slang.txt`，不用另外生成。
+- `python3 tools/build_dictionary.py`：下载 ECDICT（约 66 MB，也可以用 `--input` 指定已经下好的 `ecdict.csv`），挑出常用词，去掉医学、化学、计算机之类的专业释义，生成查词用的 `companion/src-tauri/data/dictionary.tsv`（约 2 MB）。
+
+**测试**：
+- 插件：`lua5.1 tests/run.lua`。用 `tests/wow_stubs.lua` 模拟游戏接口，载入真实数据跑，也会检查黑话数据和伴侣程序的对照表是不是最新的。
+- 伴侣程序：`cd companion/src-tauri && cargo test`；`cargo tauri dev` 带界面运行。Rust 代码在 `src/`，界面是 `companion/ui/` 里的纯 HTML/JS，不用 Node。截屏和认字在 `src/capture/`（`macos.rs`、`win.rs`），Windows 的截屏认字测试要在真 Windows 上跑。
 
 ## 许可证
 
-代码使用 [MIT 许可证](LICENSE)。`addon/WildLinguist/Data/` 和 `companion/src-tauri/data/` 里的物品、法术、NPC、地区名是暴雪的游戏数据，版权归暴雪娱乐所有，不在 MIT 许可范围内。NPC 列表整理自 pfQuest（MIT 许可，© 2017-2021 Eric Mauser (Shagu)），许可全文在 `addon/WildLinguist/Data/Npcs.lua` 开头。伴侣程序查词用的通用词典 `companion/src-tauri/data/dictionary.tsv` 取自 [ECDICT](https://github.com/skywind3000/ECDICT)（MIT 许可，© 2025 Linwei），许可全文在这个文件开头。
+代码使用 [MIT 许可证](LICENSE)。
+
+- `addon/WildLinguist/Data/` 和 `companion/src-tauri/data/` 里的物品、法术、NPC、地区名是暴雪的游戏数据，版权归暴雪娱乐所有，不在 MIT 许可范围内。
+- NPC 列表整理自 [pfQuest](https://github.com/shagu/pfQuest)（MIT 许可，© 2017-2021 Eric Mauser (Shagu)），许可全文在 `addon/WildLinguist/Data/Npcs.lua` 开头。
+- 查词用的通用词典 `companion/src-tauri/data/dictionary.tsv` 取自 [ECDICT](https://github.com/skywind3000/ECDICT)（MIT 许可，© 2025 Linwei），许可全文在这个文件开头。
