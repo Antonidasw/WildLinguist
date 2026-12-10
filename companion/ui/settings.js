@@ -386,6 +386,21 @@ async function renderUsage() {
 renderUsage();
 setInterval(renderUsage, 5000);
 
+// Speed.
+function seconds(ms) {
+  return `${(ms / 1000).toFixed(ms < 1000 ? 2 : ms < 10000 ? 1 : 0)} 秒`;
+}
+
+async function renderSpeed() {
+  const speed = await invoke("get_speed");
+  for (const step of ["reading", "answer", "translated", "reply"]) {
+    const found = speed[step];
+    $(`#speed-${step}`).textContent = found ? `一般 ${seconds(found[0])}，最慢 ${seconds(found[1])}` : "还没有";
+  }
+}
+renderSpeed();
+setInterval(renderSpeed, 2000);
+
 invoke("get_state").then((s) => {
   state = s;
   render();

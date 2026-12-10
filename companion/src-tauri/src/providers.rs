@@ -3,8 +3,9 @@
 //! Gemini, Qwen, Kimi, GLM, OpenRouter, Ollama and most others also offer.
 //! The user brings their own key; it goes only to the provider they chose.
 
+use std::collections::HashMap;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -287,25 +288,20 @@ pub fn http_client() -> reqwest::Client {
 
 /// Asks, retrying twice when the provider is busy or the network hiccups.
 pub async fn ask_json(client: &reqwest::Client, endpoint: &Endpoint, ask: &Ask<'_>) -> Result<Value, AiError> {
-    let mut options = AnthropicOptions { effort: true, format: true };
+    let key = format!("{}\n{}", endpoint.url(), endpoint.model);
+    let mut options = learned().lock().unwrap().get(&key).copied().unwrap_or(Options::FIRST);
     let mut attempt = 0;
     loop {
         let result = send(client, endpoint, ask, options).await;
         match result {
-            Ok(text) => return extract_json(&text).map_err(AiError::BadResponse),
-            Err(Failure { error: AiError::BadRequest(why), .. })
-                if endpoint.protocol == Protocol::Anthropic && (options.effort || options.format) =>
-            {
-                // Older Claude models do not take effort or structured output.
-                let lower = why.to_lowercase();
-                if options.effort && lower.contains("effort") {
-                    options.effort = false;
-                } else if options.format && (lower.contains("format") || lower.contains("output_config") || lower.contains("schema")) {
-                    options.format = false;
-                } else {
-                    return Err(AiError::BadRequest(why));
-                }
+            Ok(text) => {
+                learned().lock().unwrap().insert(key, options);
+                return extract_json(&text).map_err(AiError::BadResponse);
             }
+            Err(Failure { error: AiError::BadRequest(why), .. }) => match options.without_rejected(endpoint.protocol, &why) {
+                Some(fewer) => options = fewer,
+                None => return Err(AiError::BadRequest(why)),
+            },
             Err(Failure { error, retry_after }) => {
                 if !error.retryable() || attempt >= 2 {
                     return Err(error);
@@ -320,10 +316,59 @@ pub async fn ask_json(client: &reqwest::Client, endpoint: &Endpoint, ask: &Ask<'
     }
 }
 
-#[derive(Clone, Copy)]
-struct AnthropicOptions {
+/// How much a model that reasons is asked to think, least first. Reasoning
+/// models think at length unless told (gpt-5-mini at "medium", Gemini 2.5
+/// Flash on its own), which keeps a chat line waiting for seconds; translating
+/// it needs next to none. Not every model takes every value, and models that
+/// do not reason may refuse the field.
+const REASONING: [&str; 3] = ["none", "minimal", "low"];
+
+/// The optional parts of a request. A model that refuses one (with a 400) is
+/// asked again without it, and what it took is remembered, so that later
+/// requests do not pay for the refusals again.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Options {
+    /// Anthropic: output_config.effort "low".
     effort: bool,
+    /// Anthropic: structured output (older models take neither).
     format: bool,
+    /// OpenAI protocol: which of REASONING to send; past its end, none.
+    reasoning: usize,
+}
+
+impl Options {
+    const FIRST: Options = Options { effort: true, format: true, reasoning: 0 };
+
+    /// What to ask with instead, after a 400 that may be about an optional
+    /// part; None when it is about something else.
+    fn without_rejected(self, protocol: Protocol, why: &str) -> Option<Options> {
+        let lower = why.to_lowercase();
+        match protocol {
+            Protocol::Anthropic if self.effort && lower.contains("effort") => Some(Options { effort: false, ..self }),
+            Protocol::Anthropic
+                if self.format && (lower.contains("format") || lower.contains("output_config") || lower.contains("schema")) =>
+            {
+                Some(Options { format: false, ..self })
+            }
+            Protocol::Anthropic => None,
+            Protocol::OpenAi if self.reasoning < REASONING.len() => {
+                // A refused value: try the next. The field itself refused, or
+                // a 400 that does not say: ask without it (if that fails too,
+                // the 400 was about something else, and is the answer).
+                let field = ["parameter", "unrecognized", "unknown", "extra", "not permitted"].iter().any(|w| lower.contains(w));
+                let value = ["reasoning", "effort", "thinking"].iter().any(|w| lower.contains(w));
+                let next = if value && !field { self.reasoning + 1 } else { REASONING.len() };
+                Some(Options { reasoning: next, ..self })
+            }
+            Protocol::OpenAi => None,
+        }
+    }
+}
+
+/// What each model (by address and name) took, for as long as the app runs.
+fn learned() -> &'static Mutex<HashMap<String, Options>> {
+    static LEARNED: OnceLock<Mutex<HashMap<String, Options>>> = OnceLock::new();
+    LEARNED.get_or_init(Default::default)
 }
 
 struct Failure {
@@ -337,7 +382,7 @@ impl From<AiError> for Failure {
     }
 }
 
-fn anthropic_body(endpoint: &Endpoint, ask: &Ask<'_>, options: AnthropicOptions) -> Value {
+fn anthropic_body(endpoint: &Endpoint, ask: &Ask<'_>, options: Options) -> Value {
     let mut body = json!({
         "model": endpoint.model,
         "max_tokens": ask.max_tokens,
@@ -358,23 +403,27 @@ fn anthropic_body(endpoint: &Endpoint, ask: &Ask<'_>, options: AnthropicOptions)
     body
 }
 
-fn openai_body(endpoint: &Endpoint, ask: &Ask<'_>) -> Value {
+fn openai_body(endpoint: &Endpoint, ask: &Ask<'_>, options: Options) -> Value {
     // No max_tokens, temperature or response_format: reasoning models and
     // some providers reject them, and the prompt asks for JSON anyway.
-    json!({
+    let mut body = json!({
         "model": endpoint.model,
         "messages": [
             { "role": "system", "content": ask.system },
             { "role": "user", "content": ask.user },
         ],
-    })
+    });
+    if let Some(level) = REASONING.get(options.reasoning) {
+        body["reasoning_effort"] = json!(level);
+    }
+    body
 }
 
 async fn send(
     client: &reqwest::Client,
     endpoint: &Endpoint,
     ask: &Ask<'_>,
-    options: AnthropicOptions,
+    options: Options,
 ) -> Result<String, Failure> {
     let mut request = client.post(endpoint.url()).header("content-type", "application/json");
     let body = match endpoint.protocol {
@@ -389,7 +438,7 @@ async fn send(
             if let Some(key) = &endpoint.api_key {
                 request = request.bearer_auth(key);
             }
-            openai_body(endpoint, ask)
+            openai_body(endpoint, ask, options)
         }
     };
     let response = request.json(&body).send().await.map_err(|e| Failure::from(network_error(&e)))?;
@@ -587,13 +636,41 @@ mod tests {
     fn anthropic_request_shape() {
         let schema = json!({"type": "object"});
         let ask = Ask { system: "sys", user: "hi", schema: &schema, max_tokens: 100 };
-        let body = anthropic_body(&endpoint(Protocol::Anthropic, "https://x"), &ask, AnthropicOptions { effort: true, format: true });
+        let body = anthropic_body(&endpoint(Protocol::Anthropic, "https://x"), &ask, Options::FIRST);
         assert_eq!(body["system"][0]["cache_control"]["type"], "ephemeral");
         assert_eq!(body["output_config"]["effort"], "low");
         assert_eq!(body["output_config"]["format"]["type"], "json_schema");
         assert!(body.get("temperature").is_none());
-        let plain = anthropic_body(&endpoint(Protocol::Anthropic, "https://x"), &ask, AnthropicOptions { effort: false, format: false });
+        let plain = anthropic_body(&endpoint(Protocol::Anthropic, "https://x"), &ask, Options { effort: false, format: false, ..Options::FIRST });
         assert!(plain.get("output_config").is_none());
+    }
+
+    #[test]
+    fn reasoning_models_are_asked_to_think_little() {
+        let schema = json!({"type": "object"});
+        let ask = Ask { system: "sys", user: "hi", schema: &schema, max_tokens: 100 };
+        let openai = endpoint(Protocol::OpenAi, "https://x");
+        assert_eq!(openai_body(&openai, &ask, Options::FIRST)["reasoning_effort"], "none");
+        let after = |options: Options, why: &str| options.without_rejected(Protocol::OpenAi, why);
+
+        // gpt-5-mini takes "minimal" but not "none".
+        let why = "Unsupported value: 'reasoning_effort' does not support 'none' with this model. Supported values are: 'minimal', 'low', 'medium', and 'high'.";
+        let second = after(Options::FIRST, why).unwrap();
+        assert_eq!(openai_body(&openai, &ask, second)["reasoning_effort"], "minimal");
+        // A model that does not reason.
+        let why = "Unsupported parameter: 'reasoning_effort' is not supported with this model.";
+        let without = after(second, why).unwrap();
+        assert!(openai_body(&openai, &ask, without).get("reasoning_effort").is_none());
+        // A 400 that does not say why: once without the field, then it is the answer.
+        let without = after(Options::FIRST, "invalid request").unwrap();
+        assert_eq!(without.reasoning, REASONING.len());
+        assert_eq!(after(without, "invalid request"), None);
+
+        let anthropic = |options: Options, why: &str| options.without_rejected(Protocol::Anthropic, why);
+        assert_eq!(anthropic(Options::FIRST, "effort: unknown field").map(|o| o.effort), Some(false));
+        let plain = Options { effort: false, ..Options::FIRST };
+        assert_eq!(anthropic(plain, "output_config.format is not supported").map(|o| o.format), Some(false));
+        assert_eq!(anthropic(plain, "messages: too long"), None);
     }
 
     #[test]
@@ -643,5 +720,73 @@ mod tests {
             }
         }
         assert_eq!(preset("anthropic").unwrap().model, "claude-haiku-5-5");
+    }
+}
+
+#[cfg(test)]
+mod fallback_check {
+    use super::*;
+    use std::io::{Read, Write};
+
+    /// A provider that takes only "minimal", answering each connection once.
+    fn serve(listener: std::net::TcpListener, seen: Arc<Mutex<Vec<Option<String>>>>) {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut data = Vec::new();
+            let mut buf = [0u8; 8192];
+            loop {
+                let n = stream.read(&mut buf).unwrap();
+                data.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&data);
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let length: usize = text
+                        .lines()
+                        .find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap()))
+                        .unwrap_or(0);
+                    if data.len() >= end + 4 + length {
+                        break;
+                    }
+                }
+            }
+            let text = String::from_utf8_lossy(&data);
+            let body: Value = serde_json::from_str(&text[text.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+            let effort = body.get("reasoning_effort").and_then(Value::as_str).map(str::to_string);
+            seen.lock().unwrap().push(effort.clone());
+            let (status, reply) = match effort.as_deref() {
+                Some("minimal") => ("200 OK", r#"{"choices":[{"finish_reason":"stop","message":{"content":"{\"ok\":1}"}}]}"#.to_string()),
+                Some(other) => (
+                    "400 Bad Request",
+                    format!(r#"{{"error":{{"message":"Unsupported value: 'reasoning_effort' does not support '{other}' with this model."}}}}"#),
+                ),
+                None => ("400 Bad Request", r#"{"error":{"message":"bad"}}"#.to_string()),
+            };
+            let response = format!("HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}", reply.len());
+            stream.write_all(response.as_bytes()).unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refused_level_is_learned() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || serve(listener, log));
+        let endpoint = Endpoint {
+            protocol: Protocol::OpenAi,
+            base_url: format!("http://127.0.0.1:{port}/v1"),
+            model: "fake".into(),
+            api_key: Some("k".into()),
+            meter: None,
+        };
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let schema = json!({"type": "object"});
+        let ask = Ask { system: "s", user: "u", schema: &schema, max_tokens: 10 };
+        assert_eq!(ask_json(&client, &endpoint, &ask).await.unwrap(), json!({"ok": 1}));
+        assert_eq!(*seen.lock().unwrap(), [Some("none".to_string()), Some("minimal".to_string())]);
+        // The next question goes straight to what worked.
+        ask_json(&client, &endpoint, &ask).await.unwrap();
+        assert_eq!(seen.lock().unwrap().len(), 3);
+        assert_eq!(seen.lock().unwrap()[2].as_deref(), Some("minimal"));
     }
 }

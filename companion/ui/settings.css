@@ -35,6 +35,7 @@ p { margin: 6px 0; }
 p.indent { margin-top: -2px; }
 
 .check { margin-right: 18px; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
 
 #reply-hotkey, #pause-hotkey { width: 150px; }
 #font-size { width: 70px; }

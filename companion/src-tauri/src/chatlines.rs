@@ -839,6 +839,11 @@ impl Tracker {
         self.update_at(frame, Instant::now(), true)
     }
 
+    /// Whether a line seen once waits for the next capture to count.
+    pub fn is_waiting(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
     /// The capture looks the same as the last one. Called several times a
     /// second, so it only does the work when there is something to confirm,
     /// or now and then to keep what is on screen from being forgotten.
@@ -1256,8 +1261,11 @@ mod tests {
         let mut t = Tracker::default();
         let a = said("Bob", "need a tank for UBRS");
         // Only when read twice.
+        assert!(!t.is_waiting());
         assert!(t.update(vec![a.clone()]).is_empty());
+        assert!(t.is_waiting());
         assert_eq!(t.unchanged(), vec![a.clone()]);
+        assert!(!t.is_waiting());
         assert!(t.unchanged().is_empty());
         // Misread, cut short, or with noise after it: still the same.
         for (author, body) in [

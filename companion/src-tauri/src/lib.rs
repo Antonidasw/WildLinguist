@@ -13,6 +13,7 @@ mod pipeline;
 mod prompts;
 mod providers;
 mod secrets;
+mod speed;
 mod usage;
 mod windows;
 
@@ -56,6 +57,8 @@ pub struct Shared {
     settings: RwLock<Settings>,
     config_dir: PathBuf,
     meter: Arc<usage::Meter>,
+    /// How long reading and the AI took lately.
+    pub speed: speed::Speed,
     pub client: reqwest::Client,
     pub capturer: Capturer,
     translating: AtomicBool,
@@ -78,6 +81,7 @@ impl Shared {
             settings: RwLock::new(settings),
             meter: Arc::new(usage::Meter::load(config_dir.join("usage.json"))),
             config_dir,
+            speed: speed::Speed::default(),
             client: providers::http_client(),
             capturer: Capturer::start(),
             translating: AtomicBool::new(false),
@@ -524,7 +528,10 @@ async fn ask_reply(shared: &Shared, text: &str) -> Result<prompts::Reply, String
     let user = prompts::reply_user(text, &hints, &recent);
     let schema = prompts::reply_schema();
     let ask = Ask { system: prompts::REPLY_SYSTEM, user: &user, schema: &schema, max_tokens: 2000 };
-    let value = ask_json(&shared.client, &endpoint, &ask).await.map_err(|e| e.to_string())?;
+    let asked = Instant::now();
+    let answer = ask_json(&shared.client, &endpoint, &ask).await;
+    shared.speed.note(speed::Step::Reply, asked.elapsed());
+    let value = answer.map_err(|e| e.to_string())?;
     prompts::parse_reply(&value, hints).map_err(|e| format!("AI 的回答看不懂：{e}"))
 }
 
@@ -729,6 +736,11 @@ fn get_usage(shared: State<'_>) -> usage::Usage {
 }
 
 #[tauri::command]
+fn get_speed(shared: State<'_>) -> speed::SpeedView {
+    shared.speed.view()
+}
+
+#[tauri::command]
 async fn set_mode(app: AppHandle, shared: State<'_>, mode: String) -> Result<(), String> {
     change_mode(&app, &shared, &mode)
 }
@@ -841,6 +853,7 @@ pub fn run() {
             set_mode,
             lookup,
             get_usage,
+            get_speed,
             request_permission,
             open_link,
         ])
