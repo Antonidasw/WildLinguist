@@ -82,9 +82,11 @@ body.locked #bar { display: none; }
   color: #aab0bb;
   word-break: break-word;
 }
-.orig .who { color: #d6c38a; }
+/* Channel and name: in the game's colours when they could be read, these
+   otherwise. */
+.who { color: #d6c38a; }
+.chan { color: #c9b9a3; }
 body.no-original .orig { display: none; }
-.zh .who { color: #d6c38a; }
 
 /* AI 辅助: the message as it is, and under it what it means. */
 body .line.assist .orig {
@@ -100,7 +102,7 @@ body .line.assist .orig {
   word-break: break-word;
 }
 .line.assist .note::before { content: "→ "; color: #6f8fb0; }
-body:not(.no-original) .line:not(.as-is) .zh .who { display: none; }
+body:not(.no-original) .line:not(.as-is) .zh .speaker { display: none; }
 .line.hit {
   padding-left: 8px;
   border-left: 3px solid #f0be46;

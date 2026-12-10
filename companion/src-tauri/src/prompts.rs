@@ -45,6 +45,8 @@ pub const TRANSLATE_SYSTEM: &str = r#"You translate chat from World of Warcraft:
 The lines were read off the screen by text recognition, so expect recognition errors: l, I and 1 mixed up, O and 0, rn read as m, missing apostrophes, a word split in two. Fix obvious errors from the context. Lines look like "[channel] [Name]: message". The channel and the words around the name may be Chinese because the player's client is Chinese: [小队] party, [队长] party leader, [团队] raid, [团队领袖] raid leader, [团队通知] raid warning, [公会] guild, [官员] officer, [副本] instance, 说 says, 喊道 yells, 悄悄地说 whispers, [1. 综合] General, [2. 交易] Trade, [4. 寻求组队] LookingForGroup.
 
 Rules:
+- Translate only the message after the colon. Leave the channel and the name out: the player sees them next to your translation already.
+- Every [bracketed] link in the message (an item, spell, quest, profession or recipe) stays in square brackets in your translation, one for one and in the same order, so the player can match it with the game's link.
 - Translate only what the player wrote, into natural, short, colloquial Chinese, the way players on Chinese realms write it. Use their terms: 坦克/坦, 治疗/奶, 输出, 拉怪, 灭团, 复活, 拉人/召唤, 黑上, 黑下, 黑石深渊, 熔火之心, 需求/贪婪, 世界buff, 毕业装, 没蓝了.
 - Names of items, spells, NPCs, places and dungeons, and slang: use the Chinese from the glossary exactly. An item in [brackets] that is not in the glossary keeps its English name.
 - Keep player names, numbers and prices: 50g is 50金.

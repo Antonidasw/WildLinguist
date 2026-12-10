@@ -137,13 +137,13 @@
         <label class="check"><input id="keywords-only" type="checkbox"> 综合、交易、寻求组队等公共频道只看命中的（没填关键词时不起作用）</label>
       </div>
       <div class="row">
-        <label for="interval">识别频率</label>
+        <label for="interval">扫描频率</label>
         <select id="interval">
-          <option value="400">快（每 0.4 秒）</option>
-          <option value="700">标准（每 0.7 秒）</option>
-          <option value="1500">省电（每 1.5 秒）</option>
+          <option value="150">快（每 0.15 秒看一眼）</option>
+          <option value="250">标准（每 0.25 秒看一眼）</option>
+          <option value="500">省电（每 0.5 秒看一眼）</option>
         </select>
-        <span class="muted small">画面没变就不识别</span>
+        <span class="muted small">看到聊天框有变化、停稳了才识别字</span>
       </div>
       <div class="row">
         <label for="context">带上前文</label>

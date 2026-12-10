@@ -5,8 +5,16 @@
 //!
 //! The work runs on one thread of its own, which keeps the system objects
 //! it reuses.
+//!
+//! Chat is watched in two steps. A glance copies the region and notes which
+//! pixels look like text, every second pixel of every second row: cheap
+//! enough to do several times a second. Only when that changes and then
+//! holds still (the new line is drawn, the chat has stopped scrolling) is
+//! the text read, from the capture already taken.
 
+use std::collections::HashMap;
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use crate::chatlines::OcrLine;
 
@@ -81,15 +89,123 @@ impl std::fmt::Display for CaptureError {
     }
 }
 
-/// What reading a region found: None when it looks the same as last time.
-pub type ReadResult = Result<Option<Vec<OcrLine>>, CaptureError>;
+/// What a look at a watched region found.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Look {
+    /// The same text as when it was last read.
+    Unchanged,
+    /// Changing: a line being drawn, the chat scrolling.
+    Moving,
+    /// Read. `settled`: it had stopped changing, so what was read is whole;
+    /// otherwise it was read because it would not hold still.
+    Read { lines: Vec<OcrLine>, settled: bool },
+}
+
+pub type LookResult = Result<Look, CaptureError>;
+
+/// What a glance makes of a region's text pixels.
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Glance {
+    Unchanged,
+    Moving,
+    /// Changed since it was read, and the same as the glance before.
+    Settled,
+    /// Changing for longer than `Watch::MOST_WAIT`: read it anyway.
+    Overdue,
+}
+
+/// One region's text pixels: as last read, and at the last glance.
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[derive(Default)]
+struct Watch {
+    read: Option<Vec<u64>>,
+    last: Option<Vec<u64>>,
+    moving_since: Option<Instant>,
+    /// When the region was last read without its pixels to compare.
+    read_blind: Option<Instant>,
+}
+
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+impl Watch {
+    /// Text that keeps changing (a busy scene behind a see-through chat,
+    /// video noise in a game streamed from the cloud) is read this often.
+    const MOST_WAIT: Duration = Duration::from_millis(1000);
+
+    fn glance(&mut self, ink: &[u64], now: Instant) -> Glance {
+        let as_read = self.read.as_deref().is_some_and(|r| same_ink(r, ink));
+        let as_last = self.last.as_deref().is_some_and(|l| same_ink(l, ink));
+        self.last = Some(ink.to_vec());
+        if as_read {
+            self.moving_since = None;
+            return Glance::Unchanged;
+        }
+        if as_last {
+            return Glance::Settled;
+        }
+        let since = *self.moving_since.get_or_insert(now);
+        if now.duration_since(since) >= Self::MOST_WAIT {
+            return Glance::Overdue;
+        }
+        Glance::Moving
+    }
+
+    /// The text was read; later glances compare with it.
+    fn was_read(&mut self, ink: Vec<u64>) {
+        self.read = Some(ink);
+        self.moving_since = None;
+    }
+}
+
+/// Looks at a region, keyed for its watch; reads its text when the watch
+/// says so. Without a key (or `ink`, when the pixels cannot be had) it is
+/// read right away.
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+fn look_with(
+    watches: &mut HashMap<String, Watch>,
+    key: Option<&str>,
+    ink: Option<Vec<u64>>,
+    recognize: impl FnOnce() -> Result<Vec<OcrLine>, CaptureError>,
+) -> LookResult {
+    let Some(key) = key else {
+        return Ok(Look::Read { lines: recognize()?, settled: true });
+    };
+    let Some(ink) = ink else {
+        // No pixels to compare (a capture in a format not looked into): no
+        // telling when the text changed, so it is read now and then, and
+        // what is read counts once seen twice.
+        let now = Instant::now();
+        let watch = watches.entry(key.to_string()).or_default();
+        if watch.read_blind.is_some_and(|at| now.duration_since(at) < Watch::MOST_WAIT) {
+            return Ok(Look::Moving);
+        }
+        let lines = recognize()?;
+        if let Some(watch) = watches.get_mut(key) {
+            watch.read_blind = Some(now);
+        }
+        return Ok(Look::Read { lines, settled: false });
+    };
+    let watch = watches.entry(key.to_string()).or_default();
+    let glance = watch.glance(&ink, Instant::now());
+    match glance {
+        Glance::Unchanged => Ok(Look::Unchanged),
+        Glance::Moving => Ok(Look::Moving),
+        Glance::Settled | Glance::Overdue => {
+            let lines = recognize()?;
+            if let Some(watch) = watches.get_mut(key) {
+                watch.was_read(ink);
+            }
+            Ok(Look::Read { lines, settled: glance == Glance::Settled })
+        }
+    }
+}
 
 struct Job {
-    /// Regions are compared with their own last capture.
-    key: String,
+    /// Watched regions are compared with their own earlier captures; without
+    /// a key the region is read right away.
+    key: Option<String>,
     rect: Rect,
-    only_if_changed: bool,
-    reply: tokio::sync::oneshot::Sender<ReadResult>,
+    reply: tokio::sync::oneshot::Sender<LookResult>,
 }
 
 /// Hands work to the capture thread.
@@ -109,10 +225,10 @@ impl Capturer {
                 let mut worker = win::Worker::new();
                 while let Ok(job) = receiver.recv() {
                     #[cfg(any(target_os = "macos", target_os = "windows"))]
-                    let result = worker.read(&job.key, job.rect, job.only_if_changed);
+                    let result = worker.look(job.key.as_deref(), job.rect);
                     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
                     let result = {
-                        let _ = (&job.key, job.rect, job.only_if_changed);
+                        let _ = (&job.key, job.rect);
                         Err(CaptureError::Unsupported)
                     };
                     let _ = job.reply.send(result);
@@ -122,11 +238,24 @@ impl Capturer {
         Capturer { jobs }
     }
 
-    /// Captures a region and reads its text.
-    pub async fn read(&self, key: &str, rect: Rect, only_if_changed: bool) -> ReadResult {
+    /// Glances at a watched region, and reads its text when it has changed
+    /// and holds still.
+    pub async fn look(&self, key: &str, rect: Rect) -> LookResult {
+        self.send(Some(key.to_string()), rect).await
+    }
+
+    /// Captures a region and reads its text, whatever it looked like before.
+    pub async fn read(&self, rect: Rect) -> Result<Vec<OcrLine>, CaptureError> {
+        match self.send(None, rect).await? {
+            Look::Read { lines, .. } => Ok(lines),
+            _ => Ok(Vec::new()),
+        }
+    }
+
+    async fn send(&self, key: Option<String>, rect: Rect) -> LookResult {
         let (reply, answer) = tokio::sync::oneshot::channel();
         self.jobs
-            .send(Job { key: key.to_string(), rect, only_if_changed, reply })
+            .send(Job { key, rect, reply })
             .map_err(|_| CaptureError::Failed("截屏线程停了".into()))?;
         answer.await.map_err(|_| CaptureError::Failed("截屏线程停了".into()))?
     }
@@ -238,7 +367,74 @@ mod tests {
         let capturer = Capturer::start();
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
         let rect = Rect { x: 0.0, y: 0.0, width: 10.0, height: 10.0, scale: None };
-        assert_eq!(runtime.block_on(capturer.read("a", rect, false)), Err(CaptureError::Unsupported));
+        assert_eq!(runtime.block_on(capturer.look("a", rect)), Err(CaptureError::Unsupported));
+    }
+
+    fn line(text: &str) -> OcrLine {
+        OcrLine { text: text.into(), confidence: 1.0, x: 0.0, y: 0.0, width: 1.0, height: 0.1, ..OcrLine::default() }
+    }
+
+    #[test]
+    fn a_watch_waits_for_the_text_to_hold_still() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let (a, b, c) = (vec![0u64; 10], vec![u64::MAX; 10], vec![0xffff_0000u64; 10]);
+        let mut watch = Watch::default();
+        // Nothing seen before: read once it holds still.
+        assert_eq!(watch.glance(&a, at(0)), Glance::Moving);
+        assert_eq!(watch.glance(&a, at(250)), Glance::Settled);
+        watch.was_read(a.clone());
+        assert_eq!(watch.glance(&a, at(500)), Glance::Unchanged);
+        // A new line: changing, then still.
+        assert_eq!(watch.glance(&b, at(750)), Glance::Moving);
+        assert_eq!(watch.glance(&b, at(1000)), Glance::Settled);
+        // Not read (reading failed): it is still settled next time.
+        assert_eq!(watch.glance(&b, at(1250)), Glance::Settled);
+        watch.was_read(b.clone());
+        // Changing all the time: read after MOST_WAIT.
+        let mut glances = Vec::new();
+        for i in 0..6 {
+            glances.push(watch.glance(if i % 2 == 0 { &c } else { &a }, at(1500 + i * 250)));
+        }
+        assert_eq!(glances[..4], [Glance::Moving; 4]);
+        assert_eq!(glances[4], Glance::Overdue);
+        // Back to what was read.
+        assert_eq!(watch.glance(&b, at(3000)), Glance::Unchanged);
+    }
+
+    #[test]
+    fn look_reads_only_when_the_watch_says_so() {
+        let mut watches = HashMap::new();
+        let mut reads = 0;
+        let mut look = |ink: Vec<u64>| {
+            look_with(&mut watches, Some("chat"), Some(ink), || {
+                reads += 1;
+                Ok(vec![line("hello")])
+            })
+            .unwrap()
+        };
+        let (a, b) = (vec![0u64; 10], vec![u64::MAX; 10]);
+        assert_eq!(look(a.clone()), Look::Moving);
+        assert_eq!(look(a.clone()), Look::Read { lines: vec![line("hello")], settled: true });
+        assert_eq!(look(a.clone()), Look::Unchanged);
+        assert_eq!(look(b.clone()), Look::Moving);
+        assert_eq!(look(b), Look::Read { lines: vec![line("hello")], settled: true });
+        assert_eq!(reads, 2);
+
+        // A failed read is tried again at the next glance.
+        let mut watches = HashMap::new();
+        let failing = || Err(CaptureError::Failed("no".into()));
+        assert_eq!(look_with(&mut watches, Some("chat"), Some(a.clone()), failing), Ok(Look::Moving));
+        assert!(look_with(&mut watches, Some("chat"), Some(a.clone()), failing).is_err());
+        let ok = || Ok(Vec::new());
+        assert_eq!(look_with(&mut watches, Some("chat"), Some(a), ok), Ok(Look::Read { lines: vec![], settled: true }));
+
+        // Unwatched, or no pixels to compare: read right away.
+        let mut watches = HashMap::new();
+        assert_eq!(look_with(&mut watches, None, None, ok), Ok(Look::Read { lines: vec![], settled: true }));
+        assert_eq!(look_with(&mut watches, Some("x"), None, ok), Ok(Look::Read { lines: vec![], settled: false }));
+        // ...but without pixels, not at every glance: what changed is not known.
+        assert_eq!(look_with(&mut watches, Some("x"), None, ok), Ok(Look::Moving));
     }
 
     #[test]
