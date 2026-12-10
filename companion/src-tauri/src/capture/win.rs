@@ -14,7 +14,7 @@ use std::ffi::c_void;
 use windows_rs::core::{BOOL, HSTRING};
 use windows_rs::Globalization::Language;
 use windows_rs::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
-use windows_rs::Media::Ocr::OcrEngine;
+use windows_rs::Media::Ocr::{OcrEngine, OcrResult};
 use windows_rs::Security::Cryptography::CryptographicBuffer;
 use windows_rs::Win32::Foundation::{LPARAM, RECT};
 use windows_rs::Win32::Graphics::Gdi::{
@@ -71,12 +71,16 @@ impl Worker {
         let buffer = CryptographicBuffer::CreateFromByteArray(&pixels).map_err(failed("识字失败"))?;
         let bitmap = SoftwareBitmap::CreateCopyFromBuffer(&buffer, BitmapPixelFormat::Gray8, width as i32, height as i32)
             .map_err(failed("识字失败"))?;
-        let read = |engine: &Option<OcrEngine>| match engine {
-            Some(engine) => read_words(engine, &bitmap).map_err(failed("识字失败")),
-            None => Ok(Vec::new()),
+        // Both readers start before either is waited for: they run at the
+        // same time.
+        let start = |engine: &Option<OcrEngine>| engine.as_ref().map(|e| e.RecognizeAsync(&bitmap)).transpose();
+        let chinese = start(&engines.chinese).map_err(failed("识字失败"))?;
+        let english = start(&engines.english).map_err(failed("识字失败"))?;
+        let words = |result: windows_rs::core::Result<OcrResult>, english: bool| {
+            result.and_then(|result| read_words(&result, english)).map_err(failed("识字失败"))
         };
-        let chinese = read(&engines.chinese)?;
-        let english = read(&engines.english)?;
+        let chinese = chinese.map(|reading| words(reading.join(), false)).transpose()?.unwrap_or_default();
+        let english = english.map(|reading| words(reading.join(), true)).transpose()?.unwrap_or_default();
         Ok(merge(chinese, english)
             .into_iter()
             .map(|row| OcrLine {
@@ -263,9 +267,7 @@ impl Word {
 }
 
 /// The lines one reader found, as words.
-fn read_words(engine: &OcrEngine, bitmap: &SoftwareBitmap) -> windows_rs::core::Result<Vec<Vec<Word>>> {
-    let english = engine.RecognizerLanguage()?.LanguageTag()?.to_string().starts_with("en");
-    let result = engine.RecognizeAsync(bitmap)?.join()?;
+fn read_words(result: &OcrResult, english: bool) -> windows_rs::core::Result<Vec<Vec<Word>>> {
     let mut lines = Vec::new();
     for line in result.Lines()? {
         let mut words = Vec::new();

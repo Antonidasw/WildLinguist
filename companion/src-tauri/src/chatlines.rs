@@ -541,6 +541,11 @@ impl Tracker {
         self.update_at(frame, Instant::now())
     }
 
+    /// Whether a line seen once waits for the next capture to count.
+    pub fn is_waiting(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
     /// The capture looks the same as the last one.
     pub fn unchanged(&mut self) -> Vec<Message> {
         let last = std::mem::take(&mut self.last);
@@ -758,8 +763,11 @@ mod tests {
         let mut t = Tracker::default();
         let a = said("Bob", "need a tank for UBRS");
         // Only when read twice.
+        assert!(!t.is_waiting());
         assert!(t.update(vec![a.clone()]).is_empty());
+        assert!(t.is_waiting());
         assert_eq!(t.unchanged(), vec![a.clone()]);
+        assert!(!t.is_waiting());
         assert!(t.unchanged().is_empty());
         // Misread, cut short, or with noise after it: still the same.
         for (author, body) in [

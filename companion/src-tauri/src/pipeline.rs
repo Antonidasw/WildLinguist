@@ -2,9 +2,9 @@
 //! chat messages, and send them to the AI in batches. Results go to the
 //! overlay window as events.
 
-use std::collections::HashMap;
-use std::sync::Arc;
-use std::time::Duration;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -17,6 +17,7 @@ use crate::glossary::hints_for_english;
 use crate::keywords;
 use crate::prompts;
 use crate::providers::{ask_json, Ask};
+use crate::speed::Step;
 use crate::{set_translating, Shared};
 
 /// A new message, shown in the overlay right away; its translation follows.
@@ -80,11 +81,27 @@ pub async fn preview(shared: &Shared, region: &Region) -> Result<Vec<PreviewLine
         .collect())
 }
 
+/// Lines waiting for the AI, with the chat before them.
+struct Waiting {
+    lines: Vec<ChatLine>,
+    context: Vec<String>,
+    shown: Instant,
+}
+
+/// Requests to the AI at the same time.
+const AT_ONCE: usize = 2;
+/// Lines in one request, unless one capture found more.
+const MOST_LINES: usize = 20;
+/// How soon a capture with new lines is read again to confirm them.
+const CONFIRM_AFTER: Duration = Duration::from_millis(200);
+
 pub async fn run(app: AppHandle, shared: Arc<Shared>) {
     let mut trackers: HashMap<String, Tracker> = HashMap::new();
     let mut next_id: u64 = 1;
     let mut last_error: Option<String> = None;
-    let requests = Arc::new(Semaphore::new(2));
+    let requests = Arc::new(Semaphore::new(AT_ONCE));
+    let waiting: Arc<Mutex<VecDeque<Waiting>>> = Arc::default();
+    let mut confirmed_quickly = false;
     loop {
         // Off, or 词典辅助: nothing is read.
         if !shared.reading_chat() {
@@ -102,11 +119,13 @@ pub async fn run(app: AppHandle, shared: Arc<Shared>) {
         let mut fresh: Vec<(String, Message)> = Vec::new();
         let mut error = None;
         for region in &regions {
+            let started = Instant::now();
             match shared.capturer.read(&region.id, rect(region), true).await {
                 Ok(pieces) => {
                     let tracker = trackers.entry(region.id.clone()).or_default();
                     let new = match pieces {
                         Some(pieces) => {
+                            shared.speed.note(Step::Reading, started.elapsed());
                             let mut frame = read_messages(&pieces);
                             let own = &settings.player_names;
                             frame.retain(|m| wants_translation(m, own) || shown_as_is(m, own));
@@ -182,26 +201,55 @@ pub async fn run(app: AppHandle, shared: Arc<Shared>) {
             let context = shared.history(settings.context_lines);
             shared.remember(lines.iter().map(display));
             let lines: Vec<ChatLine> = lines.into_iter().filter(|l| !without_ai.iter().any(|a| a.id == l.id)).collect();
-            if lines.is_empty() {
-                continue_after(&shared).await;
-                continue;
+            if !lines.is_empty() {
+                lock(&waiting).push_back(Waiting { lines, context, shown: Instant::now() });
+                let (permit, waiting, app, shared) = (requests.clone(), waiting.clone(), app.clone(), shared.clone());
+                tokio::spawn(async move {
+                    let Ok(_permit) = permit.acquire_owned().await else { return };
+                    // What piled up while the AI was answering goes in one
+                    // request, so that a busy chat does not queue requests
+                    // that each wait for the one before.
+                    while let Some(batch) = take(&waiting) {
+                        translate(&app, &shared, &shared.settings(), &batch).await;
+                    }
+                });
             }
-            let permit = requests.clone();
-            let app = app.clone();
-            let shared = shared.clone();
-            tokio::spawn(async move {
-                let Ok(_permit) = permit.acquire_owned().await else { return };
-                translate(&app, &shared, &settings, &lines, &context).await;
-            });
         }
 
-        continue_after(&shared).await;
+        // A new line counts once a second capture has it too: take that one
+        // soon, but not every time, in case a line is misread differently
+        // each time and never counts.
+        let quickly = !confirmed_quickly && trackers.values().any(Tracker::is_waiting);
+        confirmed_quickly = quickly;
+        continue_after(&shared, quickly).await;
     }
 }
 
+fn lock(waiting: &Mutex<VecDeque<Waiting>>) -> std::sync::MutexGuard<'_, VecDeque<Waiting>> {
+    waiting.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The lines waiting, oldest first, as one batch of at most MOST_LINES (or
+/// what one capture found).
+fn take(waiting: &Mutex<VecDeque<Waiting>>) -> Option<Waiting> {
+    let mut waiting = lock(waiting);
+    let mut batch = waiting.pop_front()?;
+    while let Some(next) = waiting.front() {
+        if batch.lines.len() + next.lines.len() > MOST_LINES {
+            break;
+        }
+        let next = waiting.pop_front().expect("just looked");
+        batch.lines.extend(next.lines);
+    }
+    Some(batch)
+}
+
 /// Waits until the next reading.
-async fn continue_after(shared: &Shared) {
-    let wait = Duration::from_millis(shared.settings().interval_ms);
+async fn continue_after(shared: &Shared, quickly: bool) {
+    let mut wait = Duration::from_millis(shared.settings().interval_ms);
+    if quickly {
+        wait = wait.min(CONFIRM_AFTER);
+    }
     tokio::select! {
         _ = tokio::time::sleep(wait) => {}
         _ = shared.wake.notified() => {}
@@ -219,7 +267,8 @@ fn display(line: &ChatLine) -> String {
     .display()
 }
 
-async fn translate(app: &AppHandle, shared: &Shared, settings: &Settings, lines: &[ChatLine], context: &[String]) {
+async fn translate(app: &AppHandle, shared: &Shared, settings: &Settings, batch: &Waiting) {
+    let Waiting { lines, context, shown } = batch;
     let ids: Vec<u64> = lines.iter().map(|l| l.id).collect();
     let fail = |error: String| {
         shared.note_result(app, Some(&error));
@@ -237,8 +286,12 @@ async fn translate(app: &AppHandle, shared: &Shared, settings: &Settings, lines:
     let schema = prompts::translate_schema();
     let system = if assist { prompts::ASSIST_SYSTEM } else { prompts::TRANSLATE_SYSTEM };
     let ask = Ask { system, user: &user, schema: &schema, max_tokens: 4000 };
-    match ask_json(&shared.client, &endpoint, &ask).await {
+    let asked = Instant::now();
+    let answer = ask_json(&shared.client, &endpoint, &ask).await;
+    shared.speed.note(Step::Answer, asked.elapsed());
+    match answer {
         Ok(value) => {
+            shared.speed.note(Step::Translated, shown.elapsed());
             let answers = prompts::parse_translations(&value);
             let mut done: Vec<Translated> = Vec::new();
             for (id, zh) in answers {
@@ -254,5 +307,29 @@ async fn translate(app: &AppHandle, shared: &Shared, settings: &Settings, lines:
             shared.note_result(app, None);
         }
         Err(e) => fail(e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn batch(first: u64, count: u64) -> Waiting {
+        let line = |id| ChatLine { id, region: "r".into(), time: None, channel: None, author: None, body: "hi".into(), keyword: None };
+        Waiting { lines: (first..first + count).map(line).collect(), context: vec![format!("before {first}")], shown: Instant::now() }
+    }
+
+    #[test]
+    fn waiting_lines_go_together() {
+        let waiting = Mutex::new(VecDeque::from([batch(1, 2), batch(3, 3), batch(6, 16), batch(22, 30)]));
+        let ids = |b: &Waiting| b.lines.iter().map(|l| l.id).collect::<Vec<_>>();
+        // As many as fit in one request, with the chat before the first.
+        let first = take(&waiting).unwrap();
+        assert_eq!(ids(&first), (1..=5).collect::<Vec<_>>());
+        assert_eq!(first.context, ["before 1"]);
+        assert_eq!(ids(&take(&waiting).unwrap()).len(), 16);
+        // What one capture found stays together.
+        assert_eq!(ids(&take(&waiting).unwrap()).len(), 30);
+        assert!(take(&waiting).is_none());
     }
 }
