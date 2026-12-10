@@ -217,10 +217,24 @@ fn normalize(text: &str) -> String {
     }
     if !text.contains(':') {
         for dot in ["说·", "说．", "说•", "说'", "说’", "说,", "说，"] {
-            text = text.replacen(dot, "说:", 1);
+            // Only right after a name ("Bob]说，"), not in Chinese prose
+            // ("老王说，走吧").
+            let after_name = text.find(dot).filter(|&at| {
+                text[..at].chars().next_back().is_some_and(|c| c == ']' || c.is_ascii_alphanumeric())
+            });
+            if let Some(at) = after_name {
+                text.replace_range(at..at + dot.len(), "说:");
+                break;
+            }
         }
     }
     text
+}
+
+/// Whether a line has a player speaking in it ("[Bob]说：", "[Bob]喊道：").
+fn has_speaker(line: &str) -> bool {
+    let line = normalize(line);
+    SPEECH.iter().map(|verb| verb.trim()).any(|verb| line.contains(&format!("]{verb}:")) || line.contains(&format!("] {verb}:")))
 }
 
 /// "03:45", "3:45:12 PM", "[15:45]" at the start: the timestamp and the rest.
@@ -362,7 +376,9 @@ fn split_author(text: &str) -> Option<(String, bool, &str)> {
 }
 
 /// The channel, author and message of a line whose brackets were misread:
-/// in the game's font "Monti]:" is often read as "Montil:".
+/// in the game's font "Monti Vale]:" is often read as "Monti Valel:". Only
+/// a full name, first and last, as all players have in Forever: a single
+/// word may be a link ("[Alchemy: Transmute: …]").
 fn split_misread(text: &str) -> Option<(Option<String>, String, bool, &str)> {
     const BRACKET: [char; 8] = ['l', 'I', '1', '|', 'J', 'j', ')', '!'];
     let colon = text.find(':')?;
@@ -514,7 +530,7 @@ fn name_by_color(line: &str, colors: &[Option<Rgb>]) -> Option<(String, usize, u
         let run: String = chars[i..end].iter().collect();
         let name = run.trim_matches(|c: char| !c.is_alphanumeric()).trim();
         // Between the name and the colon, what may be: as in split_author.
-        let rest = normalize(&chars[end..].iter().collect::<String>());
+        let rest = normalize(&format!("]{}", chars[end..].iter().collect::<String>()));
         let said = strip_speech(past_misread(rest.trim_start().trim_start_matches(']'))).trim_start();
         if let (true, Some(said)) = (is_name(name), said.strip_prefix(':')) {
             // What it says is in another colour (the colon itself may be
@@ -580,11 +596,12 @@ fn group(lines: &[String], lefts: Option<&[f64]>, colors: Option<&[Vec<Option<Rg
             .map(|l| Message { body: normalize(l).trim().to_string(), ..Message::default() })
             .collect();
     }
-    // Where messages begin: the middle one of the lines that are starts.
+    // Where messages begin: low among the lines that are starts, as wrapped
+    // lines may look like starts too and misread ones begin to the right.
     let margin = lefts.map(|lefts| {
         let mut at: Vec<f64> = lefts.iter().zip(&starts).filter(|(_, s)| s.is_some()).map(|(x, _)| *x).collect();
         at.sort_by(f64::total_cmp);
-        at[at.len() / 2]
+        at[at.len() / 4]
     });
     let mut out: Vec<Message> = Vec::new();
     for (i, (line, start)) in lines.iter().zip(starts).enumerate() {
@@ -600,9 +617,9 @@ fn group(lines: &[String], lefts: Option<&[f64]>, colors: Option<&[Vec<Option<Rg
             (Some(lefts), Some(margin)) => lefts[i] > margin + 0.014,
             _ => false,
         };
-        let start = start.filter(|m| {
-            !wrapped || m.time.is_some() || m.channel.is_some() || name_by_color(line, colors_of(i)).is_some()
-        });
+        // A wrapped line that begins with a link and a colon ("[Azure
+        // Shoulders]: 5g", the link maybe in a class's colour) is not one.
+        let start = start.filter(|m| !wrapped || m.time.is_some() || m.channel.is_some() || has_speaker(line));
         match start {
             Some(mut message) => {
                 message.colors = start_colors(line, colors_of(i), &message);
@@ -972,6 +989,22 @@ mod tests {
         ));
         assert_eq!(found.len(), 2, "{found:?}");
         assert_eq!(found[1].author.as_deref(), Some("Cid Moss"));
+        // Wrapped: a link and a colon continue the message, a player
+        // speaking does not.
+        let found = read_messages(&painted(
+            &[(0.076, "[2. 交易] [Bob Hale]: WTS [Robe] or"), (0.096, "[Azure Shoulders]: 5g each"), (0.096, "[Cid Moss]说：hi")],
+            |_, _| None,
+        ));
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(found[0].body, "WTS [Robe] or [Azure Shoulders]: 5g each");
+        assert_eq!(found[1].author.as_deref(), Some("Cid Moss"));
+    }
+
+    #[test]
+    fn chinese_prose_keeps_its_commas() {
+        assert_eq!(normalize("然后他说，我们走"), "然后他说，我们走");
+        assert_eq!(normalize("[Bob Hale]说，hi"), "[Bob Hale]说:hi");
+        assert!(messages(&lines("老王说，走吧")).iter().all(|m| m.author.is_none()));
     }
 
     #[test]

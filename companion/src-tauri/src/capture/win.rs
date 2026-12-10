@@ -78,13 +78,22 @@ impl Worker {
 
 impl Readers {
     fn recognize(&mut self, image: &Image, key: Option<&str>) -> Result<Vec<OcrLine>, CaptureError> {
-        // Until the text has been seen, take it to be small.
-        let double = key.and_then(|k| self.text_heights.get(k)).is_none_or(|h| *h < BIG_TEXT);
-        let lines = self.recognize_at(image, double)?;
-        let mut heights: Vec<f64> = lines.iter().map(|l| l.height * image.height as f64).collect();
-        if let (Some(key), false) = (key, heights.is_empty()) {
+        let height = |lines: &[OcrLine]| {
+            let mut heights: Vec<f64> = lines.iter().map(|l| l.height * image.height as f64).collect();
             heights.sort_by(f64::total_cmp);
-            self.text_heights.insert(key.to_string(), heights[heights.len() / 2]);
+            heights.get(heights.len() / 2).copied()
+        };
+        let known = key.and_then(|k| self.text_heights.get(k)).copied();
+        let mut lines = self.recognize_at(image, known.is_none_or(|h| h < BIG_TEXT))?;
+        let mut measured = height(&lines);
+        // Not known yet (a region's first read, a preview), and big: read
+        // again as captured, as it would be from now on.
+        if known.is_none() && measured.is_some_and(|h| h >= BIG_TEXT) {
+            lines = self.recognize_at(image, false)?;
+            measured = height(&lines).or(measured);
+        }
+        if let (Some(key), Some(measured)) = (key, measured) {
+            self.text_heights.insert(key.to_string(), measured);
         }
         Ok(lines)
     }

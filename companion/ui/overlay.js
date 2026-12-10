@@ -76,19 +76,20 @@ function speaker(line) {
   return el("span", { class: "speaker" }, [
     line.channel ? el("span", { class: "chan", style: colored(line.channel_color), text: `[${line.channel}] ` }) : null,
     line.author ? el("span", { class: "who", style: colored(line.author_color), text: `[${line.author}]` }) : null,
-    "：",
+    line.author ? "：" : null,
   ]);
 }
 
 // Text with its [links] in the colours of the game's links, in order: the
-// translation keeps them one for one.
+// translation keeps them one for one. If it did not (a link dropped or
+// added), no colours rather than the wrong ones.
 function withLinks(text, colors) {
+  const parts = text.split(/([\[【［〔][^\]】］〕]*[\]】］〕])/).filter(Boolean);
+  const isLink = (part) => /^[\[【［〔]/.test(part) && /[\]】］〕]$/.test(part);
+  const links = parts.filter(isLink).length;
+  const known = colors && colors.length === links ? colors : [];
   let next = 0;
-  return text.split(/(\[[^\]]*\])/).filter(Boolean).map((part) => {
-    if (!part.startsWith("[") || !part.endsWith("]")) return part;
-    const color = (colors || [])[next++];
-    return el("span", { class: "link", style: colored(color), text: part });
-  });
+  return parts.map((part) => (isLink(part) ? el("span", { class: "link", style: colored(known[next++]), text: part }) : part));
 }
 
 function originalLine(line) {
