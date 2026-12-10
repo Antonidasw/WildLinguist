@@ -840,6 +840,7 @@ impl Tracker {
     }
 
     /// Whether a line seen once waits for the next capture to count.
+    #[cfg(test)]
     pub fn is_waiting(&self) -> bool {
         !self.pending.is_empty()
     }
