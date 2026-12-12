@@ -145,7 +145,7 @@ API key 跟密码一样，不要发给别人，也不要贴到网上。
 
 ### 安装伴侣程序
 
-去 [**Releases 页面**](https://github.com/Antonidasw/WildLinguist/releases/latest) 下载最新版：
+去 [**Releases 页面**](https://github.com/Antonidasw/WildLinguist/releases/latest) 下载最新版。（那里还没有安装包的话，可以照最后「给开发者」里的步骤自己编译。）
 
 **Windows**（Windows 10 2004 版或更新、Windows 11）
 
@@ -156,8 +156,7 @@ API key 跟密码一样，不要发给别人，也不要贴到网上。
 **Mac**（macOS 14 或更新，Apple 芯片和 Intel 都行）
 
 1. 下载 `WildLinguist_…_universal.dmg`，双击打开，把 **WildLinguist** 拖进「应用程序」。
-2. 第一次打开会说「无法验证开发者」：在「应用程序」里**右键** WildLinguist →「打开」→「打开」。只有第一次需要。
-3. 如果还是打不开，去「系统设置 → 隐私与安全性」，往下翻，点「仍要打开」。
+2. 第一次打开会说无法打开或「无法验证开发者」：先点「完成」关掉提示，然后去「**系统设置 → 隐私与安全性**」，往下翻到安全性那里，点 WildLinguist 旁边的「**仍要打开**」，输入开机密码确认。只有第一次需要。这是因为安装包没有苹果开发者签名。
 
 ### 第一次设置
 
@@ -255,7 +254,7 @@ API key 跟密码一样，不要发给别人，也不要贴到网上。
 - 速度：AI 还在回答时，后面的新消息先排着，下一个请求一起发（一次最多 20 句），不会一句一个请求越排越长。读屏分两步：每 0.25 秒看一眼框住区域的字的像素（闲 10 秒后每 0.5 秒），有变化并且停稳了才识字，这样认到的新消息马上算数；一直在变（视频噪点、聊天框后面的画面）就最多一秒识一次，认到两次才算数。OpenAI 接口的模型会带上 `reasoning_effort`（依次试 none、minimal、low，被拒就退一档或不带），Claude 带 `effort: low`；哪个模型拒了什么会记住，之后不再多试。Windows 的中文、英文两遍识字同时跑。设置页「速度」显示最近 20 次识字、AI 回答、原文到译文、回复助手各花多久（只在内存里）。
 - 开发时可以用环境变量 `WILDLINGUIST_API_KEY` 提供 key。
 - 自己编译：装 [Rust](https://rustup.rs) 和打包工具 `cargo install tauri-cli --version "^2" --locked`，在 `companion/src-tauri` 里跑 `cargo tauri build`，安装包在 `target/release/bundle/` 下（Mac 还要先 `xcode-select --install`，Windows 要 Visual Studio 的 C++ 编译工具）。
-- 发版：把 `companion/src-tauri/tauri.conf.json` 和 `Cargo.toml` 里的版本号改成新的，提交后推一个同名标签（比如 `git tag v0.2.0 && git push origin v0.2.0`）。GitHub Actions（`.github/workflows/release.yml`）会打出 Windows 安装包和 Mac 的 dmg，放进一个草稿 Release，在 Releases 页面检查后点发布。改了伴侣程序的 PR 也会跑一遍打包，安装包在那次运行页面的 Artifacts 里，可以先下载试装。
+- 发版：把 `companion/src-tauri/tauri.conf.json` 和 `Cargo.toml` 里的版本号改成新的，提交后推一个同名标签（比如 `git tag v0.2.0 && git push origin v0.2.0`）。GitHub Actions（`.github/workflows/release.yml`）先检查标签和两处版本号一致，再打出 Windows 安装包和 Mac 的 dmg，放进一个草稿 Release，说明文字取自 `.github/release-notes.md`。在 Releases 页面检查后点发布。改了伴侣程序的 PR 也会跑一遍打包，安装包在那次运行页面的 Artifacts 里，可以先下载试装。
 - Windows 也能用 GNU 工具链编译（要 [WinLibs](https://winlibs.com) 的 MinGW），那样要把 `target\release` 里的 `WebView2Loader.dll` 和 exe 放在同一个文件夹。
 
 **数据和工具**：
