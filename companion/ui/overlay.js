@@ -66,14 +66,34 @@ function updateEmpty() {
 
 // Reading chat. -----------------------------------------------------------
 
+// A colour read off the game's chat window, as a style.
+const colored = (color) => (color ? `color: ${color}` : null);
+
+// "[频道] [名字]：" as the game's chat window shows it, in its colours, so the
+// line is easy to find there.
+function speaker(line) {
+  if (!line.channel && !line.author) return null;
+  return el("span", { class: "speaker" }, [
+    line.channel ? el("span", { class: "chan", style: colored(line.channel_color), text: `[${line.channel}] ` }) : null,
+    line.author ? el("span", { class: "who", style: colored(line.author_color), text: `[${line.author}]` }) : null,
+    line.author ? "：" : null,
+  ]);
+}
+
+// Text with its [links] in the colours of the game's links, in order: the
+// translation keeps them one for one. If it did not (a link dropped or
+// added), no colours rather than the wrong ones.
+function withLinks(text, colors) {
+  const parts = text.split(/([\[【［〔][^\]】］〕]*[\]】］〕])/).filter(Boolean);
+  const isLink = (part) => /^[\[【［〔]/.test(part) && /[\]】］〕]$/.test(part);
+  const links = parts.filter(isLink).length;
+  const known = colors && colors.length === links ? colors : [];
+  let next = 0;
+  return parts.map((part) => (isLink(part) ? el("span", { class: "link", style: colored(known[next++]), text: part }) : part));
+}
+
 function originalLine(line) {
-  const parts = [];
-  if (line.channel) parts.push(`[${line.channel}] `);
-  const node = el("div", { class: "orig" });
-  if (parts.length) node.append(parts.join(""));
-  if (line.author) node.append(el("span", { class: "who", text: line.author }), "：");
-  node.append(line.body);
-  return node;
+  return el("div", { class: "orig" }, [speaker(line), ...withLinks(line.body, line.link_colors)]);
 }
 
 // New lines wait here for their translation.
@@ -88,7 +108,7 @@ function show(line, text) {
   let node;
   if (asIs) {
     // Chinese, or a line shown for its keyword: as it is, once.
-    const zh = el("div", { class: "zh" }, [keyword, line.author ? el("span", { class: "who", text: `${line.author}：` }) : null, text]);
+    const zh = el("div", { class: "zh" }, [keyword, speaker(line), ...withLinks(text, line.link_colors)]);
     node = el("div", { class: "line as-is" + hit }, [zh]);
   } else if (mode === "assist") {
     // The message itself, and under it what it means and how it is meant.
@@ -98,7 +118,7 @@ function show(line, text) {
   } else {
     // Who said it goes before the Chinese, unless the original above has it
     // (overlay.css).
-    const zh = el("div", { class: "zh" }, [keyword, line.author ? el("span", { class: "who", text: `${line.author}：` }) : null, text]);
+    const zh = el("div", { class: "zh" }, [keyword, speaker(line), ...withLinks(text, line.link_colors)]);
     node = el("div", { class: "line" + hit }, [originalLine(line), zh]);
   }
   node.dataset.at = String(Date.now());

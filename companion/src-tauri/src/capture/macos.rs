@@ -19,7 +19,7 @@ use objc2_screen_capture_kit::{
 };
 use objc2_vision::{VNImageRequestHandler, VNRecognizeTextRequest, VNRequest, VNRequestTextRecognitionLevel};
 
-use super::{ink, same_ink, CaptureError, ReadResult, Rect};
+use super::{ink, look_with, CaptureError, LookResult, Rect, Watch};
 use crate::chatlines::OcrLine;
 
 /// How long the list of displays and apps is reused.
@@ -54,20 +54,20 @@ fn error_of(error: *mut NSError) -> CaptureError {
 
 pub struct Worker {
     content: Option<(Instant, Retained<SCShareableContent>)>,
-    last_ink: HashMap<String, Vec<u64>>,
+    watches: HashMap<String, Watch>,
 }
 
 impl Worker {
     pub fn new() -> Worker {
-        Worker { content: None, last_ink: HashMap::new() }
+        Worker { content: None, watches: HashMap::new() }
     }
 
-    pub fn read(&mut self, key: &str, rect: Rect, only_if_changed: bool) -> ReadResult {
+    pub fn look(&mut self, key: Option<&str>, rect: Rect) -> LookResult {
         if !has_permission() {
             return Err(CaptureError::Permission);
         }
         autoreleasepool(|_| {
-            let result = self.read_once(key, rect, only_if_changed);
+            let result = self.look_once(key, rect);
             if result.is_err() {
                 // Displays may have changed; look again next time.
                 self.content = None;
@@ -101,7 +101,7 @@ impl Worker {
         Ok(content)
     }
 
-    fn read_once(&mut self, key: &str, rect: Rect, only_if_changed: bool) -> ReadResult {
+    fn look_once(&mut self, key: Option<&str>, rect: Rect) -> LookResult {
         let content = self.shareable_content()?;
         // SAFETY: plain getters on objects the system gave us.
         let displays = unsafe { content.displays() }.to_vec();
@@ -156,15 +156,8 @@ impl Worker {
         }
 
         let image = capture(&filter, &config)?;
-        let ink_now = image_ink(&image);
-        if let Some(ink_now) = ink_now {
-            let unchanged = self.last_ink.get(key).is_some_and(|last| same_ink(last, &ink_now));
-            self.last_ink.insert(key.to_string(), ink_now);
-            if only_if_changed && unchanged {
-                return Ok(None);
-            }
-        }
-        recognize(&image).map(Some)
+        let ink_now = key.and_then(|_| image_ink(&image));
+        look_with(&mut self.watches, key, ink_now, || recognize(&image))
     }
 }
 
@@ -267,6 +260,8 @@ fn recognize(image: &CGImage) -> Result<Vec<OcrLine>, CaptureError> {
             y: 1.0 - bounds.origin.y - bounds.size.height,
             width: bounds.size.width,
             height: bounds.size.height,
+            // Vision does not say; colours are left out on macOS.
+            colors: Vec::new(),
         });
     }
     Ok(lines)

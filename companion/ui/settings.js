@@ -84,7 +84,7 @@ function render() {
   setValue($("#player-names"), s.player_names.join(", "));
   setValue($("#keywords"), s.keywords.join("，"));
   $("#keywords-only").checked = s.keywords_only;
-  $("#interval").value = closest(s.interval_ms, [400, 700, 1500]);
+  $("#interval").value = closest(s.scan_ms, [150, 250, 500]);
   $("#context").value = closest(s.context_lines, [0, 4, 8, 15]);
 
   // Overlay.
@@ -315,7 +315,7 @@ $("#mode").addEventListener("change", (e) => {
   save();
 });
 $("#interval").addEventListener("change", (e) => {
-  state.settings.interval_ms = Number(e.target.value);
+  state.settings.scan_ms = Number(e.target.value);
   save();
 });
 $("#context").addEventListener("change", (e) => {

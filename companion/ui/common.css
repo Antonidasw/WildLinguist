@@ -1,77 +1,90 @@
+/* One look for every window: dark, warm, gold trim, like the game's own
+   frames and tooltips. Always dark: the windows sit next to the game. */
 :root {
-  color-scheme: light dark;
-  --bg: #f6f7f9;
-  --panel: #ffffff;
-  --text: #1d2330;
-  --muted: #6a7282;
-  --line: #dde1e8;
-  --accent: #2f6fde;
-  --accent-text: #ffffff;
-  --good: #1f8a4c;
-  --bad: #c4352b;
-  --warn-bg: #fff4e0;
+  color-scheme: dark;
+  --bg: #121110;
+  --bg-deep: #0c0b0a;
+  --panel: #1c1a17;
+  --panel-hi: #24211c;
+  --text: #ece4d2;
+  --muted: #9b927f;
+  --line: #3a342b;
+  --line-hi: #5a4c33;
+  --gold: #f2c14e;
+  --gold-dim: #b88f35;
+  --accent: var(--gold);
+  --accent-text: #1d1505;
+  --good: #7fd36a;
+  --bad: #ff7a6b;
+  --info: #8cc4f2;
+  --warn-bg: rgba(242, 193, 78, 0.1);
+  --warn-line: rgba(242, 193, 78, 0.35);
   --radius: 8px;
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
   font-size: 14px;
   line-height: 1.5;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1c1e23;
-    --panel: #26292f;
-    --text: #e8eaee;
-    --muted: #9aa1ad;
-    --line: #3a3e46;
-    --accent: #5b8ff0;
-    --good: #4cc27c;
-    --bad: #f0736a;
-    --warn-bg: #3d3420;
-  }
-}
-
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  background: var(--bg);
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(242, 193, 78, 0.06), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
   color: var(--text);
 }
 
+::selection { background: rgba(242, 193, 78, 0.35); }
+
 button {
   font: inherit;
-  border: 1px solid var(--line);
-  background: var(--panel);
+  border: 1px solid var(--line-hi);
+  background: linear-gradient(#2b2720, #1f1c18);
   color: var(--text);
   border-radius: 6px;
   padding: 5px 12px;
   cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
 }
-button:hover:not(:disabled) { border-color: var(--accent); }
-button:disabled { opacity: 0.5; cursor: default; }
+button:hover:not(:disabled) { border-color: var(--gold); color: #fff6dc; }
+button:active:not(:disabled) { background: #1a1814; }
+button:disabled { opacity: 0.45; cursor: default; }
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: linear-gradient(#f7d77c, #d9a63a);
+  border-color: #f2c14e;
   color: var(--accent-text);
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 4px rgba(0, 0, 0, 0.4);
 }
+button.primary:hover:not(:disabled) { background: linear-gradient(#fbe08f, #e3b245); color: var(--accent-text); }
 button.link {
   border: none;
   background: none;
-  color: var(--accent);
+  box-shadow: none;
+  color: var(--gold);
   padding: 0;
 }
+button.link:hover:not(:disabled) { color: #ffe39a; text-decoration: underline; }
 
 input[type="text"], input[type="password"], input[type="number"], select, textarea {
   font: inherit;
   color: var(--text);
-  background: var(--panel);
+  background: var(--bg-deep);
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 5px 8px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5);
 }
+input::placeholder, textarea::placeholder { color: #6c6455; }
+select option { background: var(--panel); }
+input[type="checkbox"] { accent-color: var(--gold); }
 input:focus, select:focus, textarea:focus, button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
+  outline: 1px solid var(--gold);
+  outline-offset: 0;
+  border-color: var(--gold);
 }
 
 .muted { color: var(--muted); }
@@ -83,9 +96,14 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
 kbd {
   font: inherit;
   font-size: 12px;
-  border: 1px solid var(--line);
+  color: var(--text);
+  border: 1px solid var(--line-hi);
   border-bottom-width: 2px;
   border-radius: 4px;
-  padding: 0 4px;
-  background: var(--panel);
+  padding: 0 5px;
+  background: var(--panel-hi);
 }
+
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-thumb { background: rgba(242, 193, 78, 0.22); border-radius: 4px; }
+::-webkit-scrollbar-track { background: transparent; }

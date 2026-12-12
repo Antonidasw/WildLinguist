@@ -98,8 +98,11 @@ pub struct Settings {
     /// With keywords: skip public channels' messages that have none.
     pub keywords_only: bool,
     pub regions: Vec<Region>,
-    /// How often the regions are read, in milliseconds.
-    pub interval_ms: u64,
+    /// How often the regions are glanced at, in milliseconds; they are read
+    /// only when that finds a change. (Earlier versions kept `interval_ms`,
+    /// how often they were read: a different thing, so it is not carried
+    /// over.)
+    pub scan_ms: u64,
     /// Earlier lines sent with each batch, so the AI knows the conversation.
     pub context_lines: usize,
     pub overlay: Overlay,
@@ -117,7 +120,7 @@ impl Default for Settings {
             keywords: Vec::new(),
             keywords_only: true,
             regions: Vec::new(),
-            interval_ms: 700,
+            scan_ms: 250,
             context_lines: 8,
             overlay: Overlay::default(),
         }
@@ -134,8 +137,10 @@ pub const ASSIST: &str = "assist";
 pub const DICTIONARY: &str = "dictionary";
 pub const MODES: [(&str, &str); 3] = [(FULL, "全翻译"), (ASSIST, "AI 辅助（讲意图和语气）"), (DICTIONARY, "词典辅助（查词，不用 AI）")];
 
-pub const MIN_INTERVAL_MS: u64 = 300;
-pub const MAX_INTERVAL_MS: u64 = 5000;
+pub const MIN_SCAN_MS: u64 = 100;
+pub const MAX_SCAN_MS: u64 = 1000;
+/// How often regions that have not changed for a while are glanced at.
+pub const IDLE_SCAN_MS: u64 = 500;
 
 impl Settings {
     /// Base URL and model for a provider: the user's, or the preset's.
@@ -171,7 +176,7 @@ impl Settings {
         if !MODES.iter().any(|(id, _)| *id == self.mode) {
             self.mode = FULL.into();
         }
-        self.interval_ms = self.interval_ms.clamp(MIN_INTERVAL_MS, MAX_INTERVAL_MS);
+        self.scan_ms = self.scan_ms.clamp(MIN_SCAN_MS, MAX_SCAN_MS);
         self.context_lines = self.context_lines.min(30);
         self.overlay.font_size = self.overlay.font_size.clamp(10, 36);
         self.overlay.width = self.overlay.width.clamp(200.0, 4000.0);
@@ -245,11 +250,17 @@ mod tests {
     }
 
     #[test]
+    fn the_old_reading_interval_is_not_the_glance_interval() {
+        let settings: Settings = serde_json::from_str(r#"{"interval_ms":1500}"#).unwrap();
+        assert_eq!(settings.scan_ms, Settings::default().scan_ms);
+    }
+
+    #[test]
     fn normalize_fixes_values() {
         let mut settings = Settings {
             provider: "nobody".into(),
             mode: "none".into(),
-            interval_ms: 1,
+            scan_ms: 1,
             player_names: vec![" Bob ".into(), "".into()],
             regions: vec![
                 Region { width: 300.0, height: 200.0, scale: Some(1.5), ..Region::default() },
@@ -261,7 +272,7 @@ mod tests {
         settings.normalize();
         assert_eq!(settings.provider, "anthropic");
         assert_eq!(settings.mode, FULL);
-        assert_eq!(settings.interval_ms, MIN_INTERVAL_MS);
+        assert_eq!(settings.scan_ms, MIN_SCAN_MS);
         assert_eq!(settings.player_names, vec!["Bob".to_string()]);
         assert_eq!(settings.regions.len(), 2);
         assert_ne!(settings.regions[0].id, settings.regions[1].id);
