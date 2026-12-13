@@ -17,8 +17,11 @@
   "bundle": {
     "active": true,
     "targets": [
-      "app"
+      "app",
+      "dmg",
+      "nsis"
     ],
+    "publisher": "WildLinguist",
     "category": "Utility",
     "shortDescription": "WoW: Forever 中英翻译助手",
     "copyright": "MIT License",
@@ -33,6 +36,17 @@
     "macOS": {
       "minimumSystemVersion": "14.0",
       "signingIdentity": "-"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["SimpChinese", "English"],
+        "displayLanguageSelector": false
+      }
     }
   }
 }
