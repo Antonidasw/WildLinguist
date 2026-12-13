@@ -57,8 +57,8 @@ jobs:
         shell: bash
         run: |
           tag="${GITHUB_REF_NAME#v}"
-          conf=$(grep -m1 '"version"' companion/src-tauri/tauri.conf.json | sed -E 's/.*"version": *"([^"]+)".*/\1/')
-          cargo=$(grep -m1 '^version' companion/src-tauri/Cargo.toml | sed -E 's/version *= *"([^"]+)"/\1/')
+          conf=$(grep -m1 '"version"' companion/src-tauri/tauri.conf.json | tr -d '\r' | sed -E 's/.*"version": *"([^"]+)".*/\1/')
+          cargo=$(grep -m1 '^version' companion/src-tauri/Cargo.toml | tr -d '\r' | sed -E 's/^version *= *"([^"]+)".*/\1/')
           echo "tag $tag, tauri.conf.json $conf, Cargo.toml $cargo"
           if [ "$tag" != "$conf" ] || [ "$tag" != "$cargo" ]; then
             echo "::error::Tag v$tag does not match the version in tauri.conf.json ($conf) and Cargo.toml ($cargo). Change both, commit, and tag again."
