@@ -147,6 +147,8 @@ API key 跟密码一样，不要发给别人，也不要贴到网上。
 
 去 [**Releases 页面**](https://github.com/Antonidasw/WildLinguist/releases/latest) 下载最新版。（那里还没有安装包的话，可以照最后「给开发者」里的步骤自己编译。）
 
+安装包怎么签名、伴侣程序会把什么发给谁，见 [代码签名政策（Code signing policy）](CODE_SIGNING_POLICY.md)。
+
 **Windows**（Windows 10 2004 版或更新、Windows 11）
 
 1. 下载 `WildLinguist_…_x64-setup.exe`，双击运行。不用管理员权限，装在你自己的用户文件夹里，开始菜单里会有 WildLinguist。
