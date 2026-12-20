@@ -17,7 +17,7 @@ WildLinguist 就是解决这些的。
 | 是什么 | 装进游戏的插件，跟别的插件一样 | 在电脑上单独运行的小程序（Mac 和 Windows） |
 | 能做什么 | 物品、法术、NPC 旁边显示英文名；发出去的链接自动变成英文；聊天里的黑话、缩写后面加中文；游戏里中英互查 | 把别人说的英文翻成中文，副本里也能用；把你想说的中文变成英文；查单词 |
 | 花钱吗 | 免费 | 翻译要用 AI，需要你自己的 AI 账号，用多少付多少，一般一小时几美分。只查词的话免费 |
-| 好装吗 | 复制一个文件夹，5 分钟 | 现在还没有打包好的安装包，要照着步骤自己编译，第一次大约半小时 |
+| 好装吗 | 复制一个文件夹，5 分钟 | 下载安装包，双击安装，5 分钟 |
 
 两个互不依赖，只装一个也能用。**建议先装插件**，玩一阵还想看懂聊天，再装伴侣程序。
 
@@ -143,45 +143,21 @@ API key 跟密码一样，不要发给别人，也不要贴到网上。
 
 **大概花多少**：按作者估算，默认的 Claude Haiku 5.5 翻一小时聊天（按每小时几百句算）大约 3～14 美分，回复助手用一次不到 1 美分。设置里能看到今天和累计用了多少、大约花了多少钱，具体以服务商的账单为准。查词完全免费。
 
-### 安装伴侣程序（Mac）
+### 安装伴侣程序
 
-要求 macOS 14 或更新。现在还没有打包好的安装包，要自己编译。不难，照着做就行，主要是等。
+去 [**Releases 页面**](https://github.com/Antonidasw/WildLinguist/releases/latest) 下载最新版。（那里还没有安装包的话，可以照最后「给开发者」里的步骤自己编译。）
 
-先在这个项目的 GitHub 页面点绿色的「Code」→「Download ZIP」，下载后解压。
+**Windows**（Windows 10 2004 版或更新、Windows 11）
 
-然后打开「终端」：按 <kbd>⌘ 空格</kbd>，输入「终端」，回车。下面每一步都是把一行命令粘贴进终端，按回车，等它跑完：
+1. 下载 `WildLinguist_…_x64-setup.exe`，双击运行。不用管理员权限，装在你自己的用户文件夹里，开始菜单里会有 WildLinguist。
+2. 第一次运行会弹蓝色的「Windows 已保护你的电脑」：点「**更多信息**」→「**仍要运行**」。这是因为安装包没有花钱买的开发者签名，不是病毒。
+   如果连「仍要运行」都没有，只说「智能应用控制已阻止」，见下面「常见问题」里的「Windows 说『智能应用控制』阻止了 WildLinguist」。
+3. 以后升级：下载新版安装包直接装，设置和 key 都会保留。卸载在「设置 → 应用」里。
 
-1. 装苹果的开发工具（会弹出窗口，点「安装」）：
-   ```sh
-   xcode-select --install
-   ```
-2. 装 Rust（编译用的工具）。看到提示直接按回车选默认，装完**关掉终端再重新打开**：
-   ```sh
-   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-   ```
-3. 装打包工具（要几分钟）：
-   ```sh
-   cargo install tauri-cli --version "^2" --locked
-   ```
-4. 进到程序的文件夹：输入 `cd`，**后面打一个空格**，然后把解压出来的文件夹里的 `companion` → `src-tauri` 文件夹拖进终端窗口，按回车。
-5. 编译（第一次要十几分钟）：
-   ```sh
-   cargo tauri build
-   ```
-6. 编译好以后，在访达里打开 `src-tauri` → `target` → `release` → `bundle` → `macos`，把里面的 **WildLinguist** 拖进「应用程序」文件夹，然后打开它。
+**Mac**（macOS 14 或更新，Apple 芯片和 Intel 都行）
 
-### 安装伴侣程序（Windows）
-
-要求 Windows 10（2004 版）或 Windows 11。
-
-1. 在这个项目的 GitHub 页面点绿色的「Code」→「Download ZIP」，下载后解压。
-2. 装 Rust（编译用的工具）：去 [rustup.rs](https://rustup.rs) 下载 `rustup-init.exe` 并运行。它会提示要装 Visual Studio 的编译工具，选第 1 项让它自动装；装好以后回到黑窗口，再选第 1 项（默认安装）。
-3. 打开解压出来的文件夹，进到 `companion` → `src-tauri`。点资源管理器顶上的地址栏，输入 `powershell`，按回车，会在这个文件夹打开一个蓝色窗口。
-4. 把下面这行粘贴进去，按回车，等它编译完（第一次要十几分钟）：
-   ```powershell
-   cargo build --release --locked --features tauri/custom-protocol
-   ```
-5. 编译好的程序在 `src-tauri\target\release\wildlinguist-companion.exe`。可以把它复制到任何地方（比如桌面），双击打开。
+1. 下载 `WildLinguist_…_universal.dmg`，双击打开，把 **WildLinguist** 拖进「应用程序」。
+2. 第一次打开会说无法打开或「无法验证开发者」：先点「完成」关掉提示，然后去「**系统设置 → 隐私与安全性**」，往下翻到安全性那里，点 WildLinguist 旁边的「**仍要打开**」，输入开机密码确认。只有第一次需要。这是因为安装包没有苹果开发者签名。
 
 ### 第一次设置
 
@@ -247,11 +223,14 @@ API key 跟密码一样，不要发给别人，也不要贴到网上。
 **Windows 上截图、录屏里看不到覆盖层。**
 这是故意的：覆盖层和回复窗口不进截图，免得伴侣程序把自己的译文当成聊天又读一遍。设置窗口只在翻译运行时才不进截图。认出来的文字可以在设置页点「复制」，直接贴给别人看。
 
-**Windows 打开后窗口一片空白。**
-装一下微软的「Microsoft Edge WebView2 Runtime」（Windows 11 自带，有些旧的 Windows 10 没有）。
+**Windows 说「智能应用控制」阻止了 WildLinguist。**
+Windows 11 的「智能应用控制」只放行有数字签名、或者微软认为信誉好的程序，我们的安装包暂时没有签名，所以会被直接拦下，而且没有「仍要运行」按钮，也不能只给 WildLinguist 开例外。想用的话只能把它关掉：「设置 → 隐私和安全性 → Windows 安全中心 → 应用和浏览器控制 → 智能应用控制设置」，选「关」。关掉后 Defender 杀毒和下载提醒照样在，但少了一道拦未知程序的保护；较旧的 Windows 关掉后要重装系统才能再打开，介意的话可以等我们拿到代码签名再装。
 
-**Mac 每次重新编译，又要给一次权限。**
-正常。自己编译的程序没有苹果开发者签名，系统会再问一次屏幕录制权限和钥匙串访问，允许就行。如果设置里还显示没开，在系统设置里把旧的 WildLinguist 删掉再加一次。
+**Windows 打开后窗口一片空白。**
+安装程序会自动装微软的「Microsoft Edge WebView2 Runtime」，装的时候没联网就会缺。去微软官网下载「WebView2 Runtime」装上就好（Windows 11 自带）。
+
+**Mac 每次升级，又要给一次权限。**
+正常。安装包没有苹果开发者签名，每个新版本系统都会再问一次屏幕录制权限和钥匙串访问，允许就行。如果设置里还显示没开，在系统设置里把旧的 WildLinguist 删掉再加一次。
 
 ---
 
@@ -278,6 +257,8 @@ API key 跟密码一样，不要发给别人，也不要贴到网上。
 - Windows 上覆盖层和回复窗口用 SetWindowDisplayAffinity 排除在截图之外；框选区域记下所在屏幕的缩放比例，多块屏幕缩放不同也能算对像素位置。
 - 速度：AI 还在回答时，后面的新消息先排着，下一个请求一起发（一次最多 20 句），不会一句一个请求越排越长。读屏分两步：每 0.25 秒看一眼框住区域的字的像素（闲 10 秒后每 0.5 秒），有变化并且停稳了才识字，这样认到的新消息马上算数；一直在变（视频噪点、聊天框后面的画面）就最多一秒识一次，认到两次才算数。OpenAI 接口的模型会带上 `reasoning_effort`（依次试 none、minimal、low，被拒就退一档或不带），Claude 带 `effort: low`；哪个模型拒了什么会记住，之后不再多试。Windows 的中文、英文两遍识字同时跑。设置页「速度」显示最近 20 次识字、AI 回答、原文到译文、回复助手各花多久（只在内存里）。
 - 开发时可以用环境变量 `WILDLINGUIST_API_KEY` 提供 key。
+- 自己编译：装 [Rust](https://rustup.rs) 和打包工具 `cargo install tauri-cli --version "^2" --locked`，在 `companion/src-tauri` 里跑 `cargo tauri build`，安装包在 `target/release/bundle/` 下（Mac 还要先 `xcode-select --install`，Windows 要 Visual Studio 的 C++ 编译工具）。
+- 发版：把 `companion/src-tauri/tauri.conf.json` 和 `Cargo.toml` 里的版本号改成新的，提交后推一个同名标签（比如 `git tag v0.2.0 && git push origin v0.2.0`）。GitHub Actions（`.github/workflows/release.yml`）先检查标签和两处版本号一致，再打出 Windows 安装包和 Mac 的 dmg，放进一个草稿 Release，说明文字取自 `.github/release-notes.md`。在 Releases 页面检查后点发布。改了伴侣程序的 PR 也会跑一遍打包，安装包在那次运行页面的 Artifacts 里，可以先下载试装。
 - Windows 也能用 GNU 工具链编译（要 [WinLibs](https://winlibs.com) 的 MinGW），那样要把 `target\release` 里的 `WebView2Loader.dll` 和 exe 放在同一个文件夹。
 
 **数据和工具**：
