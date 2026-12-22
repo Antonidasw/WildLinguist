@@ -1,8 +1,8 @@
 # Code signing policy / 代码签名政策
 
-> **Status:** application to SignPath Foundation pending. Releases up to and including v0.1.0 are **not signed**.
+> **Status:** application to SignPath Foundation pending. Releases up to and including v0.2.0 are **not signed**.
 >
-> **状态：** 正在向 SignPath Foundation 申请。v0.1.0 及以前的版本**没有签名**。
+> **状态：** 正在向 SignPath Foundation 申请。v0.2.0 及以前的版本**没有签名**。
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
 

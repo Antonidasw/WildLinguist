@@ -290,7 +290,7 @@ Windows 11 的「智能应用控制」只放行有数字签名、或者微软认
 
 ## 给开发者
 
-设计和调研记录在 [docs/research.md](docs/research.md)。插件 v0.5（`addon/`），伴侣程序 v0.1（`companion/`，Tauri 2）。
+设计和调研记录在 [docs/research.md](docs/research.md)。插件 v0.5（`addon/`），伴侣程序 v0.2（`companion/`，Tauri 2）。
 
 **插件**只用暴雪给插件的正常接口：鼠标提示用 TooltipDataProcessor，改发出的文字用聊天框发送前的事件 `ChatFrame.OnEditBoxPreSendText`，拾取窗口和掷骰框只是在暴雪的框上加一行字。
 
