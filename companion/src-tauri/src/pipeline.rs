@@ -14,6 +14,7 @@ use crate::capture::{CaptureError, Look, Rect};
 use crate::chatlines::{read_messages, shown_as_is, wants_translation, Message, Rgb, Tracker};
 use crate::config::{Region, Settings, ASSIST, FULL, IDLE_SCAN_MS};
 use crate::glossary::hints_for_english;
+use crate::guide;
 use crate::keywords;
 use crate::prompts;
 use crate::providers::{ask_json, Ask};
@@ -134,6 +135,9 @@ pub async fn run(app: AppHandle, shared: Arc<Shared>) {
                         }
                         Look::Read { lines, settled } => {
                             shared.speed.note(Step::Reading, started.elapsed());
+                            if let Some(level) = lines.iter().filter_map(|l| guide::level_up(&l.text)).max() {
+                                crate::leveled_up(&app, &shared, level);
+                            }
                             last_change = Instant::now();
                             let mut frame = read_messages(&lines);
                             let own = &settings.player_names;

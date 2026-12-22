@@ -1,13 +1,16 @@
-//! WildLinguist companion: the reply assistant (Chinese → English, copied to
-//! the clipboard) and translation of chat read off the screen. It never
+//! WildLinguist companion: guides and advice (问伴侣), the reply assistant
+//! (Chinese → English, copied to the clipboard) and translation of chat read
+//! off the screen. It never
 //! touches the game: no memory reading, no key presses sent, nothing written
 //! to the game's files.
 
+mod advisor;
 mod capture;
 mod chatlines;
 mod config;
 mod dictionary;
 mod glossary;
+mod guide;
 mod keywords;
 mod pipeline;
 mod prompts;
@@ -15,6 +18,7 @@ mod providers;
 mod secrets;
 mod speed;
 mod usage;
+mod wiki;
 mod windows;
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -30,8 +34,10 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent, Wry};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
+use crate::advisor::Turn;
 use crate::capture::Capturer;
 use crate::config::{Region, Settings};
+use crate::guide::{Character, Fact, Ref};
 use crate::pipeline::emit_status;
 use crate::providers::{ask_json, AiError, Ask, Endpoint, Preset, PRESETS};
 
@@ -43,10 +49,12 @@ const HISTORY_AGE: Duration = Duration::from_secs(15 * 60);
 struct Hotkeys {
     reply: Option<Shortcut>,
     pause: Option<Shortcut>,
+    ask: Option<Shortcut>,
     problems: Vec<String>,
 }
 
 struct TrayItems {
+    ask: MenuItem<Wry>,
     reply: MenuItem<Wry>,
     translate: CheckMenuItem<Wry>,
     lock: CheckMenuItem<Wry>,
@@ -69,6 +77,8 @@ pub struct Shared {
     keys: Mutex<HashMap<String, Option<String>>>,
     hotkeys: Mutex<Hotkeys>,
     tray: Mutex<Option<TrayItems>>,
+    /// The talk with the companion so far, for as long as the app runs.
+    talk: Mutex<Vec<Turn>>,
     /// The region being framed again, if any.
     picking: Mutex<Option<String>>,
     /// Saves of the overlay's position wait for dragging to stop.
@@ -91,6 +101,7 @@ impl Shared {
             keys: Mutex::new(HashMap::new()),
             hotkeys: Mutex::new(Hotkeys::default()),
             tray: Mutex::new(None),
+            talk: Mutex::new(Vec::new()),
             picking: Mutex::new(None),
             bounds_saves: AtomicU64::new(0),
         }
@@ -130,6 +141,16 @@ impl Shared {
     pub fn endpoint(&self, settings: &Settings) -> Result<Endpoint, AiError> {
         let mut endpoint = Endpoint::from_settings(settings, self.api_key(&settings.provider))?;
         endpoint.meter = Some(self.meter.clone());
+        Ok(endpoint)
+    }
+
+    /// For 问伴侣, with the model chosen for it.
+    fn ask_endpoint(&self, settings: &Settings) -> Result<Endpoint, AiError> {
+        let mut endpoint = self.endpoint(settings)?;
+        let model = settings.provider_settings(&settings.provider).ask_model;
+        if !model.is_empty() {
+            endpoint.model = model;
+        }
         Ok(endpoint)
     }
 
@@ -228,20 +249,15 @@ fn register_hotkeys(app: &AppHandle, shared: &Shared) {
     let shortcuts = app.global_shortcut();
     let _ = shortcuts.unregister_all();
     let mut hotkeys = Hotkeys::default();
-    for (is_reply, text) in [(true, &settings.reply_hotkey), (false, &settings.pause_hotkey)] {
+    let Hotkeys { reply, pause, ask, problems } = &mut hotkeys;
+    for (text, slot) in [(&settings.reply_hotkey, reply), (&settings.pause_hotkey, pause), (&settings.ask_hotkey, ask)] {
         match parse_hotkey(text) {
             Ok(Some(shortcut)) => match shortcuts.register(shortcut) {
-                Ok(()) => {
-                    if is_reply {
-                        hotkeys.reply = Some(shortcut);
-                    } else {
-                        hotkeys.pause = Some(shortcut);
-                    }
-                }
-                Err(_) => hotkeys.problems.push(format!("快捷键 {text} 用不了，可能被别的程序（或另一个开着的伴侣程序）占用了。请换一个。")),
+                Ok(()) => *slot = Some(shortcut),
+                Err(_) => problems.push(format!("快捷键 {text} 用不了，可能被别的程序（或另一个开着的伴侣程序）占用了。请换一个。")),
             },
             Ok(None) => {}
-            Err(problem) => hotkeys.problems.push(problem),
+            Err(problem) => problems.push(problem),
         }
     }
     *shared.hotkeys.lock().unwrap_or_else(|e| e.into_inner()) = hotkeys;
@@ -250,12 +266,18 @@ fn register_hotkeys(app: &AppHandle, shared: &Shared) {
 
 fn on_hotkey(app: &AppHandle, shortcut: &Shortcut) {
     let shared = app.state::<Arc<Shared>>().inner().clone();
-    let (reply, pause) = {
+    let (reply, pause, ask) = {
         let hotkeys = shared.hotkeys.lock().unwrap_or_else(|e| e.into_inner());
-        (hotkeys.reply.as_ref() == Some(shortcut), hotkeys.pause.as_ref() == Some(shortcut))
+        let is = |key: &Option<Shortcut>| key.as_ref() == Some(shortcut);
+        (is(&hotkeys.reply), is(&hotkeys.pause), is(&hotkeys.ask))
     };
     if reply {
         windows::toggle_reply(app);
+    } else if ask {
+        // Not on this thread, which is the event loop's: making the window
+        // waits for it (on Windows, for good).
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { windows::toggle_ask(&app) });
     } else if pause {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -316,12 +338,12 @@ fn hotkey_label(text: &str) -> String {
 fn update_tray(shared: &Shared) {
     let settings = shared.settings();
     if let Some(items) = shared.tray.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        let reply = if settings.reply_hotkey.trim().is_empty() {
-            "回复助手".to_string()
-        } else {
-            format!("回复助手（{}）", hotkey_label(&settings.reply_hotkey))
+        let named = |name: &str, hotkey: &str| match hotkey.trim() {
+            "" => name.to_string(),
+            hotkey => format!("{name}（{}）", hotkey_label(hotkey)),
         };
-        let _ = items.reply.set_text(reply);
+        let _ = items.ask.set_text(named("问伴侣：攻略和建议", &settings.ask_hotkey));
+        let _ = items.reply.set_text(named("回复助手", &settings.reply_hotkey));
         let _ = items.translate.set_text(if settings.reads_chat() { "翻译聊天" } else { "查词" });
         let _ = items.translate.set_checked(shared.is_translating());
         // The lookup box has to take clicks and typing.
@@ -334,6 +356,7 @@ fn update_tray(shared: &Shared) {
 }
 
 fn build_tray(app: &AppHandle, shared: &Shared) -> tauri::Result<()> {
+    let ask = MenuItem::with_id(app, "ask", "问伴侣：攻略和建议", true, None::<&str>)?;
     let reply = MenuItem::with_id(app, "reply", "回复助手", true, None::<&str>)?;
     let translate = CheckMenuItem::with_id(app, "translate", "翻译聊天", true, false, None::<&str>)?;
     let modes = config::MODES
@@ -348,6 +371,7 @@ fn build_tray(app: &AppHandle, shared: &Shared) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
         &[
+            &ask,
             &reply,
             &PredefinedMenuItem::separator(app)?,
             &translate,
@@ -378,6 +402,7 @@ fn build_tray(app: &AppHandle, shared: &Shared) -> tauri::Result<()> {
             let id = event.id().as_ref().to_string();
             tauri::async_runtime::spawn(async move {
                 match id.as_str() {
+                    "ask" => windows::show_ask(&app),
                     "reply" => windows::show_reply(&app),
                     "translate" => {
                         let on = !shared.is_translating();
@@ -407,7 +432,7 @@ fn build_tray(app: &AppHandle, shared: &Shared) -> tauri::Result<()> {
             });
         })
         .build(app)?;
-    *shared.tray.lock().unwrap_or_else(|e| e.into_inner()) = Some(TrayItems { reply, translate, lock, modes });
+    *shared.tray.lock().unwrap_or_else(|e| e.into_inner()) = Some(TrayItems { ask, reply, translate, lock, modes });
     update_tray(shared);
     Ok(())
 }
@@ -477,12 +502,16 @@ fn get_state(shared: State<'_>) -> StateView {
 async fn save_settings(app: AppHandle, shared: State<'_>, settings: Settings) -> Result<StateView, String> {
     let reply = parse_hotkey(&settings.reply_hotkey)?;
     let pause = parse_hotkey(&settings.pause_hotkey)?;
-    if reply.is_some() && reply == pause {
-        return Err("两个快捷键不能一样。".into());
+    let ask = parse_hotkey(&settings.ask_hotkey)?;
+    let same = |a: &Option<Shortcut>, b: &Option<Shortcut>| a.is_some() && a == b;
+    if same(&reply, &pause) || same(&reply, &ask) || same(&pause, &ask) {
+        return Err("快捷键不能重复，每个功能用一个不同的。".into());
     }
     let hotkeys_changed = {
         let current = shared.settings();
-        current.reply_hotkey != settings.reply_hotkey || current.pause_hotkey != settings.pause_hotkey
+        current.reply_hotkey != settings.reply_hotkey
+            || current.pause_hotkey != settings.pause_hotkey
+            || current.ask_hotkey != settings.ask_hotkey
     };
     shared.update(|current| {
         // Where the overlay is comes from the overlay itself, not the page.
@@ -568,6 +597,167 @@ fn use_reply(app: AppHandle, text: String) -> Result<(), String> {
 #[tauri::command]
 fn hide_reply(app: AppHandle) {
     windows::hide_reply(&app);
+}
+
+// 问伴侣. -------------------------------------------------------------------
+
+/// What the companion's window opens with. No AI and no network.
+#[derive(Serialize)]
+struct AskView {
+    character: Character,
+    races: Vec<[&'static str; 2]>,
+    classes: Vec<[&'static str; 2]>,
+    advice: guide::Advice,
+    talk: Vec<Turn>,
+    /// Why the AI cannot be asked, if so.
+    problem: Option<String>,
+    can_read_screen: bool,
+    game_build: &'static str,
+}
+
+fn ask_view(shared: &Shared) -> AskView {
+    let settings = shared.settings();
+    AskView {
+        races: guide::RACES.iter().map(|r| [r.0, r.1]).collect(),
+        classes: guide::CLASSES.iter().map(|c| [c.0, c.1]).collect(),
+        advice: guide::advice(&settings.character),
+        talk: shared.talk.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+        problem: shared.ask_endpoint(&settings).err().map(|e| e.to_string()),
+        can_read_screen: capture::supported(),
+        game_build: guide::game_build(),
+        character: settings.character,
+    }
+}
+
+#[tauri::command]
+async fn get_ask(shared: State<'_>) -> Result<AskView, String> {
+    Ok(ask_view(&shared))
+}
+
+#[tauri::command]
+async fn save_character(app: AppHandle, shared: State<'_>, character: Character) -> Result<AskView, String> {
+    shared.update(|s| s.character = character)?;
+    changed(&app, &shared);
+    Ok(ask_view(&shared))
+}
+
+/// One entry of the guide, by its key, to read without asking the AI.
+#[tauri::command]
+async fn guide_fact(key: String) -> Option<Fact> {
+    Ref::from_key(&key).and_then(guide::fact)
+}
+
+/// What the guide has on the names in a question, while the AI thinks (or
+/// instead of it, without a key).
+#[tauri::command]
+async fn guide_search(shared: State<'_>, text: String) -> Result<Vec<Fact>, String> {
+    let who = shared.settings().character;
+    let found = advisor::facts_for(&text, None, &who);
+    if !found.is_empty() {
+        return Ok(found);
+    }
+    // Nothing named whole: a part of a name, or one misspelt.
+    let close = if text.trim().chars().count() <= 12 { guide::search("", &text, &who, 5) } else { Vec::new() };
+    Ok(close.into_iter().filter_map(guide::fact).collect())
+}
+
+#[derive(Serialize)]
+struct ScreenView {
+    text: String,
+    /// What the guide knows of it.
+    facts: Vec<Fact>,
+}
+
+/// Reads the text on the screen the game is on, once, because the player
+/// clicked 看屏幕. The picture stays in memory; the text goes to the AI only
+/// with their next question.
+#[tauri::command]
+async fn read_screen(app: AppHandle, shared: State<'_>) -> Result<ScreenView, String> {
+    let settings = shared.settings();
+    let rect = windows::game_screen(&app, &settings.regions).ok_or("找不到屏幕")?;
+    let lines = with_settings_hidden(&app, &shared, shared.capturer.read(rect)).await.map_err(|e| e.to_string())?;
+    let text = advisor::screen_text(&lines);
+    if text.is_empty() {
+        return Err("屏幕上没认出文字。先在游戏里打开任务或物品的说明，再点一次。".into());
+    }
+    let named = guide::named_in(&text, &settings.character, 8);
+    Ok(ScreenView { text, facts: named.into_iter().filter_map(guide::fact).collect() })
+}
+
+#[tauri::command]
+async fn ask(
+    app: AppHandle,
+    shared: State<'_>,
+    question: String,
+    screen: Option<String>,
+) -> Result<advisor::Answer, String> {
+    let text = question.trim();
+    if text.is_empty() {
+        return Err("先输入要问的话。".into());
+    }
+    if text.chars().count() > advisor::MOST_QUESTION {
+        return Err(format!("太长了，一次最多 {} 个字。", advisor::MOST_QUESTION));
+    }
+    let settings = shared.settings();
+    let endpoint = shared.ask_endpoint(&settings).map_err(|e| e.to_string())?;
+    let earlier = shared.talk.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    // Only while chat is being translated, as the privacy statement says.
+    let chat = if shared.reading_chat() { shared.history(8) } else { Vec::new() };
+    let asked = advisor::Question {
+        text,
+        screen: screen.as_deref(),
+        who: &settings.character,
+        chat: &chat,
+        earlier: &earlier,
+        wiki: settings.wiki.then_some(wiki::SITE),
+    };
+    let started = Instant::now();
+    let answer = advisor::ask(&shared.client, &endpoint, &asked, |progress| {
+        let _ = app.emit_to(windows::ASK, "ask-progress", progress);
+    })
+    .await;
+    shared.speed.note(speed::Step::Ask, started.elapsed());
+    let answer = answer.map_err(|e| e.to_string())?;
+    let mut talk = shared.talk.lock().unwrap_or_else(|e| e.into_inner());
+    talk.push(Turn { question: text.to_string(), screen: screen.is_some(), answer: answer.clone() });
+    if talk.len() > 30 {
+        talk.remove(0);
+    }
+    Ok(answer)
+}
+
+/// Starts the talk over.
+#[tauri::command]
+fn clear_talk(shared: State<'_>) {
+    shared.talk.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
+#[tauri::command]
+async fn open_ask(app: AppHandle) {
+    windows::show_ask(&app);
+}
+
+#[tauri::command]
+fn hide_ask(app: AppHandle) {
+    windows::hide_ask(&app);
+}
+
+/// The game said in the chat window that the character has a new level:
+/// keep it, and say in the overlay where to go now. Older messages still in
+/// the window are not news.
+pub fn leveled_up(app: &AppHandle, shared: &Shared, level: u32) {
+    let before = shared.settings().character.level;
+    if level <= before || shared.update(|s| s.character.level = level).is_err() {
+        return;
+    }
+    changed(app, shared);
+    #[derive(Clone, Serialize)]
+    struct LevelUp {
+        level: u32,
+        text: String,
+    }
+    let text = guide::advice(&shared.settings().character).line();
+    let _ = app.emit("level-up", LevelUp { level, text });
 }
 
 #[tauri::command]
@@ -684,20 +874,24 @@ fn picker_cancel(app: AppHandle, shared: State<'_>) {
 #[tauri::command]
 async fn preview_region(app: AppHandle, shared: State<'_>, id: String) -> Result<Vec<pipeline::PreviewLine>, String> {
     let region = shared.settings().regions.into_iter().find(|r| r.id == id).ok_or("没有这个区域")?;
-    // On Windows the settings window is in captures unless chat is being
-    // read (see protect_settings): keep it out of this one, in case it
-    // covers the region.
-    let hide = cfg!(windows) && !shared.reading_chat();
+    with_settings_hidden(&app, &shared, pipeline::preview(&shared, &region)).await
+}
+
+/// On Windows the settings window is in captures unless chat is being read
+/// (see protect_settings): keeps it out of this one, in case it covers what
+/// is to be read.
+async fn with_settings_hidden<T>(app: &AppHandle, shared: &Shared, capture: impl std::future::Future<Output = T>) -> T {
+    let hide = cfg!(windows) && !shared.reading_chat() && app.get_webview_window(windows::SETTINGS).is_some();
     if hide {
-        windows::protect_settings(&app, true);
+        windows::protect_settings(app, true);
         // Time for the screen to be drawn without it.
-        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        tokio::time::sleep(Duration::from_millis(150)).await;
     }
-    let lines = pipeline::preview(&shared, &region).await;
+    let result = capture.await;
     if hide {
-        windows::protect_settings(&app, shared.reading_chat());
+        windows::protect_settings(app, shared.reading_chat());
     }
-    lines
+    result
 }
 
 /// Copies text the settings page shows, such as what a region was read as.
@@ -754,10 +948,11 @@ fn request_permission(app: AppHandle, shared: State<'_>) -> bool {
 
 const PRIVACY_SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
 
-/// Opens a provider's key page or the Screen Recording settings; nothing else.
+/// Opens a provider's key page, a wiki page an answer used, or the Screen
+/// Recording settings; nothing else.
 #[tauri::command]
 fn open_link(url: String) -> Result<(), String> {
-    let allowed = url == PRIVACY_SETTINGS || PRESETS.iter().any(|p| !p.key_url.is_empty() && p.key_url == url);
+    let allowed = url == PRIVACY_SETTINGS || wiki::is_page(&url) || PRESETS.iter().any(|p| !p.key_url.is_empty() && p.key_url == url);
     if !allowed {
         return Err("不能打开这个链接".into());
     }
@@ -840,6 +1035,15 @@ pub fn run() {
             test_provider,
             use_reply,
             hide_reply,
+            get_ask,
+            save_character,
+            guide_fact,
+            guide_search,
+            read_screen,
+            ask,
+            clear_talk,
+            open_ask,
+            hide_ask,
             open_settings,
             pick_region,
             picker_info,

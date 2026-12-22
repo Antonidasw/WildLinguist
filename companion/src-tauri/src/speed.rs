@@ -20,12 +20,14 @@ pub enum Step {
     Translated,
     /// The reply assistant's answer.
     Reply,
+    /// The companion's answer, look-ups included.
+    Ask,
 }
 
 #[derive(Default)]
 pub struct Speed {
     /// Milliseconds, by step, newest last.
-    samples: Mutex<[VecDeque<u32>; 4]>,
+    samples: Mutex<[VecDeque<u32>; 5]>,
 }
 
 /// Typical (median) and slowest of the recent ones, in milliseconds.
@@ -35,6 +37,7 @@ pub struct SpeedView {
     pub answer: Option<[u32; 2]>,
     pub translated: Option<[u32; 2]>,
     pub reply: Option<[u32; 2]>,
+    pub ask: Option<[u32; 2]>,
 }
 
 impl Speed {
@@ -59,6 +62,7 @@ impl Speed {
             answer: of(&samples[1]),
             translated: of(&samples[2]),
             reply: of(&samples[3]),
+            ask: of(&samples[4]),
         }
     }
 }

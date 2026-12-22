@@ -1,11 +1,13 @@
 //! The app's windows. Only the reply window stays loaded (hidden), so the
-//! hotkey opens it at once; the overlay, settings and the region picker
-//! are made when needed and closed afterwards, to keep memory low.
+//! hotkey opens it at once; the others are made when needed and closed
+//! afterwards, to keep memory low. (Esc only hides 问伴侣, so that it is
+//! quick to come back to; its close button closes it.)
 
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+use crate::capture::Rect;
 use crate::config::{Overlay, Region, Settings};
 use crate::Shared;
 
@@ -13,6 +15,7 @@ pub const REPLY: &str = "reply";
 pub const SETTINGS: &str = "settings";
 pub const OVERLAY: &str = "overlay";
 pub const PICKER: &str = "picker";
+pub const ASK: &str = "ask";
 
 pub fn make_reply(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     if let Some(window) = app.get_webview_window(REPLY) {
@@ -60,10 +63,62 @@ pub fn toggle_reply(app: &AppHandle) {
     }
 }
 
+/// Opens 问伴侣, or brings it forward.
+pub fn show_ask(app: &AppHandle) {
+    let existing = app.get_webview_window(ASK);
+    let built = match existing {
+        Some(window) => Ok(window),
+        None => WebviewWindowBuilder::new(app, ASK, WebviewUrl::App("ask.html".into()))
+            .title("WildLinguist 问伴侣")
+            .inner_size(620.0, 720.0)
+            .min_inner_size(420.0, 420.0)
+            .maximizable(false)
+            .minimizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            // On Windows, out of our own capture of the screen (看屏幕).
+            .content_protected(cfg!(windows))
+            .center()
+            .build(),
+    };
+    let Ok(window) = built else { return };
+    let _ = window.show();
+    let _ = window.set_focus();
+    let _ = window.emit_to(ASK, "ask-shown", ());
+}
+
+/// Hides 问伴侣 and gives the keyboard back to the game.
+pub fn hide_ask(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(ASK) {
+        let _ = window.hide();
+    }
+    give_focus_back(app);
+}
+
+pub fn toggle_ask(app: &AppHandle) {
+    let shown = app
+        .get_webview_window(ASK)
+        .is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false));
+    if shown {
+        hide_ask(app);
+    } else {
+        show_ask(app);
+    }
+}
+
+/// The whole screen the game is on: the one with a framed region, else the
+/// one under the mouse.
+pub fn game_screen(app: &AppHandle, regions: &[Region]) -> Option<Rect> {
+    let region = regions.iter().find(|r| r.enabled).or(regions.first());
+    let monitor = picker_monitor(app, region)?;
+    let (x, y, width, height) = logical_bounds(&monitor);
+    Some(Rect { x, y, width, height, scale: Some(monitor.scale_factor()) })
+}
+
 /// On macOS, hiding the app makes the window that was in front before (the
 /// game) active again.
 pub fn give_focus_back(app: &AppHandle) {
-    let others_shown = [SETTINGS, PICKER]
+    let others_shown = [SETTINGS, PICKER, ASK]
         .iter()
         .any(|label| app.get_webview_window(label).is_some_and(|w| w.is_visible().unwrap_or(false)));
     if others_shown {

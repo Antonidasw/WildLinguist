@@ -9,7 +9,7 @@
 <body>
   <main>
     <h1>WildLinguist 伴侣程序 <span id="version" class="muted small"></span></h1>
-    <p class="muted">回复助手帮你把中文变成英文；聊天翻译读你框选的聊天框，把别人的英文翻成中文。
+    <p class="muted">问伴侣给你攻略和建议；回复助手帮你把中文变成英文；聊天翻译读你框选的聊天框，把别人的英文翻成中文。
       它不读游戏内存、不碰游戏文件、不替你按键。</p>
     <div id="problems" class="hidden"></div>
 
@@ -57,7 +57,8 @@
         </div>
       </div>
       <p class="muted small indent">key 只存在这台电脑的系统钥匙串里，只会发给你选的服务商。
-        发给 AI 的只有：框选区域里识别出的聊天文字，和你在回复助手里输入的话。</p>
+        发给 AI 的只有：框选区域里识别出的聊天文字、你在回复助手里输入的话，还有你问伴侣时的问题、你填的角色情况、最近几句聊天，
+        以及你点了「看屏幕」时那一次屏幕上的文字。发的都是文字，不发截图。</p>
     </section>
 
     <section>
@@ -73,8 +74,32 @@
       <div class="row"><label>AI 翻译</label><span id="speed-answer"></span></div>
       <div class="row"><label>原文到译文</label><span id="speed-translated"></span></div>
       <div class="row"><label>回复助手</label><span id="speed-reply"></span></div>
+      <div class="row"><label>问伴侣</label><span id="speed-ask"></span></div>
       <p class="muted small indent">「原文到译文」比「AI 翻译」多出来的，是排队等 AI 的时间。AI 慢：换个快的模型，比如
         <span class="nowrap">claude-haiku-5-5</span>、<span class="nowrap">gemini-2.5-flash</span>、<span class="nowrap">deepseek-chat</span>，别用会「深度思考」的。识字慢：只框聊天框，别框太大。</p>
+    </section>
+
+    <section>
+      <h2>问伴侣 <span class="muted small">攻略和建议</span></h2>
+      <div class="row">
+        <label for="ask-hotkey">快捷键</label>
+        <input id="ask-hotkey" type="text" spellcheck="false" placeholder="Alt+G">
+        <span id="ask-hotkey-label" class="muted"></span>
+        <button id="ask-open">打开问伴侣</button>
+      </div>
+      <p class="indent">任务怎么做、装备哪里掉、副本怎么打、这个等级去哪玩，都可以问。在窗口上面填好等级、种族、职业，不用 AI 也会推荐地图和副本。
+        游戏里打开着任务或物品说明时，点「看屏幕」，它读一次屏幕上的字，再按那个回答。</p>
+      <div class="row">
+        <label for="ask-model">问答用的模型</label>
+        <input id="ask-model" type="text" spellcheck="false" class="grow">
+      </div>
+      <p class="muted small indent">翻译要快，攻略要聪明：可以在这里给问伴侣单独换个更强的模型。留空就和上面一样。</p>
+      <div class="row">
+        <label></label>
+        <label class="check"><input id="wiki" type="checkbox"> 资料里没有的，可以去 Warcraft Wiki（英文）查</label>
+      </div>
+      <p class="muted small indent">自带的资料：老任务、掉落和坐标来自经典旧世，副本、首领和地图等级来自《无限》客户端。《无限》新加的任务自带资料里没有，要靠看屏幕和 wiki。
+        查 wiki 时只发要查的名字。</p>
     </section>
 
     <section>

@@ -1,7 +1,7 @@
 [package]
 name = "wildlinguist-companion"
 version = "0.1.0"
-description = "WildLinguist companion: reply assistant and chat translation for WoW: Forever"
+description = "WildLinguist companion: guides and advice, reply assistant and chat translation for WoW: Forever"
 license = "MIT"
 edition = "2021"
 publish = false

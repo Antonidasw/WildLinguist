@@ -105,6 +105,20 @@ pub fn warm_up() {
     });
 }
 
+/// Slang for dungeons and raids, in English and Chinese, with the full
+/// English name.
+pub(crate) fn dungeon_slang() -> Vec<(Vec<&'static str>, &'static str)> {
+    let mut found = Vec::new();
+    for line in SLANG.lines().map(str::trim).filter(|l| !l.starts_with('#')) {
+        let columns: Vec<&'static str> = line.split('|').map(str::trim).collect();
+        let [english, chinese, others, full, "dungeon" | "raid"] = columns[..] else { continue };
+        let forms = english.split(',').chain(chinese.split('/')).chain(others.split(','));
+        let forms = forms.map(|f| f.trim().trim_start_matches('=')).filter(|f| f.chars().count() >= 2).collect();
+        found.push((forms, full));
+    }
+    found
+}
+
 /// (kind, English, Chinese) for each name in data/names.tsv.
 pub(crate) fn name_rows() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
     NAMES.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).filter_map(|line| {

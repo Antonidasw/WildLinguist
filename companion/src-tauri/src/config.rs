@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::guide::Character;
 use crate::providers;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -13,6 +14,9 @@ use crate::providers;
 pub struct ProviderSettings {
     pub base_url: String,
     pub model: String,
+    /// The model for 问伴侣; "": the same one. Translation wants a fast
+    /// model, advice a clever one.
+    pub ask_model: String,
 }
 
 /// A part of the screen to translate, in global screen points (the
@@ -91,6 +95,11 @@ pub struct Settings {
     pub providers: BTreeMap<String, ProviderSettings>,
     pub reply_hotkey: String,
     pub pause_hotkey: String,
+    pub ask_hotkey: String,
+    /// Who the advice is for.
+    pub character: Character,
+    /// Whether 问伴侣 may look names up on Warcraft Wiki.
+    pub wiki: bool,
     /// The player's character names, so their own lines are not translated.
     pub player_names: Vec<String>,
     /// Words to watch for in chat; messages with one stand out.
@@ -116,6 +125,9 @@ impl Default for Settings {
             providers: BTreeMap::new(),
             reply_hotkey: "Alt+T".into(),
             pause_hotkey: "Alt+Shift+T".into(),
+            ask_hotkey: "Alt+G".into(),
+            character: Character::default(),
+            wiki: false,
             player_names: Vec::new(),
             keywords: Vec::new(),
             keywords_only: true,
@@ -154,6 +166,7 @@ impl Settings {
         ProviderSettings {
             base_url: pick(saved.map(|s| &s.base_url), preset.map(|p| p.base_url).unwrap_or("")),
             model: pick(saved.map(|s| &s.model), preset.map(|p| p.model).unwrap_or("")),
+            ask_model: saved.map(|s| s.ask_model.trim().to_string()).unwrap_or_default(),
         }
     }
 
@@ -178,6 +191,7 @@ impl Settings {
         }
         self.scan_ms = self.scan_ms.clamp(MIN_SCAN_MS, MAX_SCAN_MS);
         self.context_lines = self.context_lines.min(30);
+        self.character.normalize();
         self.overlay.font_size = self.overlay.font_size.clamp(10, 36);
         self.overlay.width = self.overlay.width.clamp(200.0, 4000.0);
         self.overlay.height = self.overlay.height.clamp(80.0, 4000.0);
@@ -286,7 +300,7 @@ mod tests {
         assert_eq!(settings.provider_settings("anthropic").model, "claude-haiku-5-5");
         settings.providers.insert(
             "anthropic".into(),
-            ProviderSettings { base_url: String::new(), model: "claude-sonnet-5-5".into() },
+            ProviderSettings { model: "claude-sonnet-5-5".into(), ..ProviderSettings::default() },
         );
         let chosen = settings.provider_settings("anthropic");
         assert_eq!(chosen.model, "claude-sonnet-5-5");

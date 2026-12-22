@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>WildLinguist 问伴侣</title>
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="ask.css">
+</head>
+<body>
+  <header>
+    <div id="who">
+      <button id="level-down" title="降一级">−</button>
+      <label><input id="level" type="number" min="1" max="60" step="1" placeholder="?"> 级</label>
+      <button id="level-up" title="升一级">＋</button>
+      <select id="race" title="种族"></select>
+      <select id="class" title="职业"></select>
+      <span class="spacer"></span>
+      <button id="new-talk" class="link hidden" title="忘掉前面聊的，重新开始">新话题</button>
+    </div>
+    <input id="about" type="text" maxlength="200" spellcheck="false"
+      placeholder="还有什么想让我知道？比如：防护天赋，挖矿锻造，喜欢打副本，一晚上玩一小时">
+  </header>
+
+  <main id="scroll">
+    <details id="home" open>
+      <summary><span id="home-title"></span></summary>
+      <p id="need-level" class="tip hidden">先在上面填好等级、种族和职业，我才知道你现在适合去哪。</p>
+      <div id="advice"></div>
+    </details>
+    <div id="talk"></div>
+  </main>
+
+  <footer>
+    <div id="quick"></div>
+    <div id="screen" class="hidden">
+      <span id="screen-label"></span>
+      <button id="screen-show" class="link">看读到了什么</button>
+      <button id="screen-drop" class="link">不要了</button>
+      <pre id="screen-text" class="hidden"></pre>
+    </div>
+    <p id="message" class="hidden"></p>
+    <div id="bar">
+      <textarea id="input" rows="2" autofocus placeholder="问我任务怎么做、装备哪里掉、副本怎么打、接下来玩什么……"></textarea>
+      <div id="buttons">
+        <button id="go" class="primary">问 ⏎</button>
+        <button id="look" title="读一次游戏屏幕上的字，比如打开着的任务说明，然后接着问">看屏幕</button>
+      </div>
+    </div>
+    <p class="muted small keys"><kbd>⏎</kbd> 问　<kbd>Shift</kbd>+<kbd>⏎</kbd> 换行　<kbd>Esc</kbd> 回到游戏</p>
+  </footer>
+  <script src="common.js"></script>
+  <script src="ask.js"></script>
+</body>
+</html>

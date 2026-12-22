@@ -2,6 +2,8 @@
 //! only the framed rectangle (never the whole screen), leaving out this
 //! app's own windows, and Vision recognizes the text on the Mac itself.
 //! Nothing outside the frame is captured, and no image leaves the computer.
+//! The one time the frame is the whole screen is when the player clicks
+//! 看屏幕 in 问伴侣: once per click.
 //!
 //! The work runs on one thread of its own, which keeps the system objects
 //! it reuses.

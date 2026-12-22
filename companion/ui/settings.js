@@ -59,6 +59,11 @@ function render() {
   $("#reply-hotkey-label").textContent = hotkeyLabel(s.reply_hotkey);
   setValue($("#pause-hotkey"), s.pause_hotkey);
   $("#pause-hotkey-label").textContent = hotkeyLabel(s.pause_hotkey);
+  setValue($("#ask-hotkey"), s.ask_hotkey);
+  $("#ask-hotkey-label").textContent = hotkeyLabel(s.ask_hotkey);
+  setValue($("#ask-model"), ps.ask_model || "");
+  $("#ask-model").placeholder = `和翻译一样（${ps.model || p.model || "还没填"}）`;
+  $("#wiki").checked = s.wiki;
 
   // Translation.
   $("#capture-unsupported").classList.toggle("hidden", state.capture_supported);
@@ -280,8 +285,16 @@ $("#test").addEventListener("click", async () => {
   }
 });
 
+// 问伴侣.
+$("#ask-open").addEventListener("click", () => invoke("open_ask"));
+$("#ask-model").addEventListener("change", (e) => setProvider({ ask_model: e.target.value.trim() }));
+$("#wiki").addEventListener("change", (e) => {
+  state.settings.wiki = e.target.checked;
+  save();
+});
+
 // Hotkeys.
-for (const [id, field] of [["#reply-hotkey", "reply_hotkey"], ["#pause-hotkey", "pause_hotkey"]]) {
+for (const [id, field] of [["#reply-hotkey", "reply_hotkey"], ["#pause-hotkey", "pause_hotkey"], ["#ask-hotkey", "ask_hotkey"]]) {
   $(id).addEventListener("change", (e) => {
     state.settings[field] = e.target.value.trim();
     save();
@@ -393,7 +406,7 @@ function seconds(ms) {
 
 async function renderSpeed() {
   const speed = await invoke("get_speed");
-  for (const step of ["reading", "answer", "translated", "reply"]) {
+  for (const step of ["reading", "answer", "translated", "reply", "ask"]) {
     const found = speed[step];
     $(`#speed-${step}`).textContent = found ? `一般 ${seconds(found[0])}，最慢 ${seconds(found[1])}` : "还没有";
   }

@@ -11,6 +11,7 @@ const byId = new Map();
 let fadeSeconds = 45;
 let translating = false;
 let pauseHotkey = "";
+let askHotkey = "";
 let mode = "full";
 const MODES = { full: "全翻译", assist: "AI 辅助", dictionary: "词典辅助" };
 const KINDS = { slang: "黑话", item: "物品", spell: "法术", npc: "NPC", zone: "地名", name: "名字", word: "词典" };
@@ -28,6 +29,7 @@ function apply(state) {
   document.body.classList.toggle("lookup", isLookup());
   fadeSeconds = overlay.fade_seconds;
   pauseHotkey = state.settings.pause_hotkey;
+  askHotkey = state.settings.ask_hotkey;
   $("#mode").textContent = MODES[mode];
   const lock = $("#lock");
   lock.disabled = isLookup();
@@ -295,6 +297,19 @@ listen("chat-lines", (items) => items.forEach(add));
 listen("chat-translated", translated);
 listen("chat-failed", failed);
 listen("status", status);
+// The character has a new level: where to go now. The only line that is not
+// chat.
+listen("level-up", ({ level, text }) => {
+  if (isLookup()) return;
+  const ask = askHotkey ? `按 ${hotkeyLabel(askHotkey)} 细问。` : "";
+  const node = el("div", { class: "line as-is hit" }, [
+    el("div", { class: "zh" }, [el("span", { class: "keyword", text: `升到 ${level} 级` }), `${text}。${ask}`]),
+  ]);
+  node.dataset.at = String(Date.now());
+  lines.append(node);
+  updateEmpty();
+  scrollDown();
+});
 listen("state-changed", apply);
 listen("translating-changed", setTranslating);
 listen("lookup-focus", focusQuery);
