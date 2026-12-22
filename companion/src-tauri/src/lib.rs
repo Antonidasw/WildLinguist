@@ -612,6 +612,8 @@ struct AskView {
     /// Why the AI cannot be asked, if so.
     problem: Option<String>,
     can_read_screen: bool,
+    /// Whether names the data lacks may be looked up on the wiki.
+    wiki: bool,
     game_build: &'static str,
 }
 
@@ -624,6 +626,7 @@ fn ask_view(shared: &Shared) -> AskView {
         talk: shared.talk.lock().unwrap_or_else(|e| e.into_inner()).clone(),
         problem: shared.ask_endpoint(&settings).err().map(|e| e.to_string()),
         can_read_screen: capture::supported(),
+        wiki: settings.wiki,
         game_build: guide::game_build(),
         character: settings.character,
     }
@@ -637,6 +640,15 @@ async fn get_ask(shared: State<'_>) -> Result<AskView, String> {
 #[tauri::command]
 async fn save_character(app: AppHandle, shared: State<'_>, character: Character) -> Result<AskView, String> {
     shared.update(|s| s.character = character)?;
+    changed(&app, &shared);
+    Ok(ask_view(&shared))
+}
+
+/// The player asked, under an answer the data did not cover, to have the
+/// wiki looked at: from now on it may be.
+#[tauri::command]
+async fn use_wiki(app: AppHandle, shared: State<'_>) -> Result<AskView, String> {
+    shared.update(|s| s.wiki = true)?;
     changed(&app, &shared);
     Ok(ask_view(&shared))
 }
@@ -1037,6 +1049,7 @@ pub fn run() {
             hide_reply,
             get_ask,
             save_character,
+            use_wiki,
             guide_fact,
             guide_search,
             read_screen,

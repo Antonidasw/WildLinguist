@@ -123,6 +123,7 @@ header {
   font-size: 12px;
   color: var(--gold);
 }
+.wiki-offer, .wiki-offer .muted { display: block; margin-top: 4px; }
 .answer .bad { margin: 0; }
 .answer .bad button { margin-left: 8px; }
 

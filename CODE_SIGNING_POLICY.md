@@ -38,7 +38,7 @@ In detail:
 
 - **AI translation.** When the user starts translation or uses the reply assistant, the companion sends **text** to the AI provider **the user picked in Settings**, using **the user's own API key**. The text is the chat lines read from the screen region the user selected, or the text the user typed. Supported providers include Anthropic, OpenAI, DeepSeek, Google Gemini, Alibaba Qwen, Moonshot, Zhipu and OpenRouter, or any address the user enters. Each provider's own privacy policy applies to what it receives. Word lookup uses a dictionary built into the app and sends nothing. No screenshots or images are sent: text recognition happens locally, using the operating system's own OCR.
 - **Ask the companion (guides and advice).** When the user asks a question, the companion sends **text** to the same AI provider, with the same key: the question and the earlier questions and answers of that talk, the character details the user filled in (level, race, class and a free note), matching entries of the game data built into the app, and, while chat translation is running, the last few chat lines. If the user clicked "看屏幕" (read the screen), the text recognised once on the whole monitor the game is on is sent with the next question; the app shows that text first and the user can remove it. The app never reads the whole screen on its own. The recommendations by level, race and class are made on the user's computer and send nothing.
-- **Warcraft Wiki.** Off by default. If the user turns it on in Settings, the companion may look up a name that its own data lacks on warcraft.wiki.gg while answering a question. Only the name being looked up is sent, not the question. That site's own privacy policy applies.
+- **Warcraft Wiki.** Off by default. Once the user turns it on, in Settings or with the button "去 Warcraft Wiki 查一下" (look it up on Warcraft Wiki) under an answer, the companion may look up a name that its own data lacks on warcraft.wiki.gg while answering a question. Only the name being looked up is sent, not the question. It can be turned off again in Settings. That site's own privacy policy applies.
 - **No telemetry.** The app has no analytics, crash reporting, update checks or any other network traffic of its own.
 - **Local data.** Settings and usage counters are stored on the user's computer. The API key is stored in the operating system's credential store (Windows Credential Manager / macOS Keychain).
 - **Installer.** If Microsoft Edge WebView2 Runtime is missing, the Windows installer downloads and installs it from Microsoft. Windows 11 already includes it.
@@ -48,6 +48,6 @@ In detail:
 
 问伴侣（攻略和建议）：你提问时，发给同一家 AI 服务的是你的问题和这次聊过的内容、你填的角色情况（等级、种族、职业和备注）、程序自带资料里查到的条目；正在翻译聊天的话，还有最近几句聊天。只有你点了「看屏幕」，才会识别一次游戏所在的整块屏幕，认出来的文字跟着下一个问题发出去；发之前会给你看，可以去掉。程序不会自己去读整个屏幕。按等级、种族、职业给的推荐在你电脑上算，什么都不发。
 
-去 Warcraft Wiki 查：默认关着。你在设置里打开后，回答问题时自带资料里没有的名字会去 warcraft.wiki.gg 查，只发要查的名字，不发你的问题。
+去 Warcraft Wiki 查：默认关着。你在设置里打开，或者点了答案下面的「去 Warcraft Wiki 查一下」以后，回答问题时自带资料里没有的名字会去 warcraft.wiki.gg 查，只发要查的名字，不发你的问题，随时能在设置里关掉。
 
 没有统计、没有崩溃上报、不检查更新，除此之外不联网。设置和用量存在你自己电脑上，API key 存在系统的凭据管理器或钥匙串里。电脑缺 WebView2 时，安装程序会从微软下载安装。卸载在「设置 → 应用」里。

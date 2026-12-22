@@ -196,10 +196,12 @@ function answerText(text) {
   return node;
 }
 
-function answerNodes(answer, last) {
+function answerNodes(answer, last, again) {
   const nodes = [answerText(answer.text)];
   if (answer.unsure) {
-    nodes.push(el("p", { class: "unsure", text: "这个资料里没查到，主要靠 AI 自己的知识，可能不准，以游戏里为准。" }));
+    const note = el("p", { class: "unsure", text: "这个资料里没查到，主要靠 AI 自己的知识，可能不准，以游戏里为准。" });
+    if (last && !view.wiki) note.append(wikiOffer(again));
+    nodes.push(note);
   }
   if (answer.sources.length) nodes.push(factChips(answer.sources, "依据："));
   if (last && answer.next.length) {
@@ -223,7 +225,7 @@ function turnNode(question, withScreen) {
 function renderTalk(turns) {
   talk.replaceChildren();
   turns.forEach((turn, i) => {
-    turnNode(turn.question, turn.screen).append(...answerNodes(turn.answer, i === turns.length - 1));
+    turnNode(turn.question, turn.screen).append(...answerNodes(turn.answer, i === turns.length - 1, () => submit(turn.question)));
   });
   talkChanged();
 }
@@ -238,6 +240,30 @@ function setBusy(on) {
   busy = on;
   go.disabled = on;
   look.disabled = on || !view || !view.can_read_screen;
+}
+
+// The wiki knows much of what is new in Forever. It is asked only once the
+// player has said so, here or in the settings.
+function wikiOffer(again) {
+  const button = el("button", {
+    text: "去 Warcraft Wiki 查一下",
+    onclick: async () => {
+      if (busy) return;
+      try {
+        render(await invoke("use_wiki"));
+      } catch (error) {
+        showMessage(errorText(error));
+        return;
+      }
+      offer.remove();
+      again();
+    },
+  });
+  const offer = el("span", { class: "wiki-offer" }, [
+    button,
+    el("span", { class: "muted", text: "英文网站，《无限》的新任务、新副本它多半有。只发要查的名字；以后查不到也会去，设置里能关。" }),
+  ]);
+  return offer;
 }
 
 async function submit(text) {
@@ -265,7 +291,10 @@ async function submit(text) {
   try {
     const result = await invoke("ask", { question, screen: screen ? screen.text : null });
     working = null;
-    answer.replaceChildren(...answerNodes(result, true));
+    answer.replaceChildren(...answerNodes(result, true, () => {
+      screenRead = screen;
+      submit(question);
+    }));
     // Its beginning, however long it is.
     answer.parentElement.scrollIntoView({ block: "start", behavior: "smooth" });
   } catch (error) {
