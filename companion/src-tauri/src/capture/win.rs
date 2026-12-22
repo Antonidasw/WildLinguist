@@ -1,7 +1,7 @@
 //! GDI screen capture and the text recognition built into Windows 10/11.
 //!
-//! Only the framed rectangle is copied off the screen, and the text is read
-//! on this computer. The app's own windows are left out by marking them as
+//! Only the asked-for rectangle is copied off the screen, and the text is
+//! read on this computer. The app's own windows are left out by marking them as
 //! excluded from capture (see windows.rs).
 //!
 //! Windows reads one language per pass: its Chinese reader is weak at
@@ -24,6 +24,7 @@ use windows_rs::Win32::Graphics::Gdi::{
 use windows_rs::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
 use windows_rs::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 
+use super::picture::{pack, Pixels};
 use super::{ink, look_with, to_pixels, CaptureError, LookResult, Rect, Screen, Watch};
 use crate::chatlines::{OcrLine, Rgb};
 use crate::glossary::is_cjk;
@@ -73,6 +74,17 @@ impl Worker {
         let ink_now = key.map(|_| ink(&image.pixels, image.width, image.height, image.width * 4, 3));
         let readers = &mut self.readers;
         look_with(&mut self.watches, key, ink_now, || readers.recognize(&image, key))
+    }
+
+    pub fn picture(&mut self, rect: Rect) -> Result<String, CaptureError> {
+        let image = capture(rect)?;
+        pack(&Pixels {
+            bytes: &image.pixels,
+            width: image.width,
+            height: image.height,
+            bytes_per_row: image.width * 4,
+            rgb: [2, 1, 0],
+        })
     }
 }
 

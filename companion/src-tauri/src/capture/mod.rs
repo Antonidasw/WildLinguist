@@ -1,9 +1,12 @@
 //! Reading text in a part of the screen. On macOS: ScreenCaptureKit captures
-//! only the framed rectangle (never the whole screen), leaving out this
-//! app's own windows, and Vision recognizes the text on the Mac itself.
-//! Nothing outside the frame is captured, and no image leaves the computer.
-//! The one time the frame is the whole screen is when the player clicks
-//! 看屏幕 in 问伴侣: once per click.
+//! only the framed rectangle, leaving out this app's own windows, and Vision
+//! recognizes the text on the Mac itself. For chat, nothing outside the
+//! frame is captured, and no image leaves the computer.
+//!
+//! 问伴侣 is the exception: when the player opens it or clicks 看屏幕, the
+//! whole screen the game is on is captured, once, as a picture for the AI
+//! (or, if they chose so, only to read its text here). The picture is sent
+//! only after they have agreed to it, and is never written to disk.
 //!
 //! The work runs on one thread of its own, which keeps the system objects
 //! it reuses.
@@ -22,6 +25,8 @@ use crate::chatlines::OcrLine;
 
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+mod picture;
 #[cfg(target_os = "windows")]
 mod win;
 
@@ -202,12 +207,15 @@ fn look_with(
     }
 }
 
-struct Job {
-    /// Watched regions are compared with their own earlier captures; without
-    /// a key the region is read right away.
-    key: Option<String>,
-    rect: Rect,
-    reply: tokio::sync::oneshot::Sender<LookResult>,
+type Reply<T> = tokio::sync::oneshot::Sender<Result<T, CaptureError>>;
+
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+enum Job {
+    /// Read a region's text. Watched regions are compared with their own
+    /// earlier captures; without a key the region is read right away.
+    Look { key: Option<String>, rect: Rect, reply: Reply<Look> },
+    /// Take a picture of a region: a JPEG in base64.
+    Picture { rect: Rect, reply: Reply<String> },
 }
 
 /// Hands work to the capture thread.
@@ -225,15 +233,19 @@ impl Capturer {
                 let mut worker = macos::Worker::new();
                 #[cfg(target_os = "windows")]
                 let mut worker = win::Worker::new();
+                #[cfg(any(target_os = "macos", target_os = "windows"))]
                 while let Ok(job) = receiver.recv() {
-                    #[cfg(any(target_os = "macos", target_os = "windows"))]
-                    let result = worker.look(job.key.as_deref(), job.rect);
-                    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-                    let result = {
-                        let _ = (&job.key, job.rect);
-                        Err(CaptureError::Unsupported)
-                    };
-                    let _ = job.reply.send(result);
+                    match job {
+                        Job::Look { key, rect, reply } => drop(reply.send(worker.look(key.as_deref(), rect))),
+                        Job::Picture { rect, reply } => drop(reply.send(worker.picture(rect))),
+                    }
+                }
+                #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+                while let Ok(job) = receiver.recv() {
+                    match job {
+                        Job::Look { reply, .. } => drop(reply.send(Err(CaptureError::Unsupported))),
+                        Job::Picture { reply, .. } => drop(reply.send(Err(CaptureError::Unsupported))),
+                    }
                 }
             })
             .expect("capture thread");
@@ -243,21 +255,26 @@ impl Capturer {
     /// Glances at a watched region, and reads its text when it has changed
     /// and holds still.
     pub async fn look(&self, key: &str, rect: Rect) -> LookResult {
-        self.send(Some(key.to_string()), rect).await
+        self.send(|reply| Job::Look { key: Some(key.to_string()), rect, reply }).await
     }
 
     /// Captures a region and reads its text, whatever it looked like before.
     pub async fn read(&self, rect: Rect) -> Result<Vec<OcrLine>, CaptureError> {
-        match self.send(None, rect).await? {
+        match self.send(|reply| Job::Look { key: None, rect, reply }).await? {
             Look::Read { lines, .. } => Ok(lines),
             _ => Ok(Vec::new()),
         }
     }
 
-    async fn send(&self, key: Option<String>, rect: Rect) -> LookResult {
+    /// Takes a picture of a region: a JPEG in base64, scaled down if large.
+    pub async fn picture(&self, rect: Rect) -> Result<String, CaptureError> {
+        self.send(|reply| Job::Picture { rect, reply }).await
+    }
+
+    async fn send<T>(&self, job: impl FnOnce(Reply<T>) -> Job) -> Result<T, CaptureError> {
         let (reply, answer) = tokio::sync::oneshot::channel();
         self.jobs
-            .send(Job { key, rect, reply })
+            .send(job(reply))
             .map_err(|_| CaptureError::Failed("截屏线程停了".into()))?;
         answer.await.map_err(|_| CaptureError::Failed("截屏线程停了".into()))?
     }
@@ -370,6 +387,7 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
         let rect = Rect { x: 0.0, y: 0.0, width: 10.0, height: 10.0, scale: None };
         assert_eq!(runtime.block_on(capturer.look("a", rect)), Err(CaptureError::Unsupported));
+        assert_eq!(runtime.block_on(capturer.picture(rect)), Err(CaptureError::Unsupported));
     }
 
     fn line(text: &str) -> OcrLine {

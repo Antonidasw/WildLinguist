@@ -159,6 +159,8 @@ pub enum AiError {
     Truncated,
     BadRequest(String),
     BadResponse(String),
+    /// The model takes no pictures (see `takes_pictures`).
+    NoPictures,
 }
 
 impl AiError {
@@ -190,6 +192,7 @@ impl fmt::Display for AiError {
             AiError::Truncated => write!(f, "AI 的回答太长被截断了。"),
             AiError::BadRequest(why) => write!(f, "请求被服务商拒绝（400）：{why}"),
             AiError::BadResponse(why) => write!(f, "服务商返回的内容看不懂：{why}"),
+            AiError::NoPictures => write!(f, "这个模型看不了图片。"),
         }
     }
 }
@@ -255,6 +258,11 @@ impl Endpoint {
         }
     }
 
+    /// What is learned about a model is kept by its address and name.
+    fn learned_key(&self) -> String {
+        format!("{}\n{}", self.url(), self.model)
+    }
+
     /// The error text with the key taken out, in case a server repeats it.
     fn scrub(&self, text: &str) -> String {
         let mut text: String = text.chars().take(300).collect();
@@ -268,6 +276,7 @@ impl Endpoint {
 }
 
 /// One question to the AI, answered with JSON.
+#[derive(Clone, Copy)]
 pub struct Ask<'a> {
     pub system: &'a str,
     pub user: &'a str,
@@ -275,6 +284,8 @@ pub struct Ask<'a> {
     /// the system prompt must describe the same shape.
     pub schema: &'a Value,
     pub max_tokens: u32,
+    /// A JPEG in base64, shown before the user's text.
+    pub picture: Option<&'a str>,
 }
 
 pub fn http_client() -> reqwest::Client {
@@ -286,17 +297,35 @@ pub fn http_client() -> reqwest::Client {
         .unwrap_or_else(|_| reqwest::Client::new())
 }
 
+/// Whether the model may be sent pictures: as far as is known, that is, until
+/// it has refused one.
+pub fn takes_pictures(endpoint: &Endpoint) -> bool {
+    learned().lock().unwrap().get(&endpoint.learned_key()).is_none_or(|o| o.pictures)
+}
+
 /// Asks, retrying twice when the provider is busy or the network hiccups.
+/// A picture the model does not take is not left out silently: the error is
+/// NoPictures, and what to ask instead is the caller's to say.
 pub async fn ask_json(client: &reqwest::Client, endpoint: &Endpoint, ask: &Ask<'_>) -> Result<Value, AiError> {
-    let key = format!("{}\n{}", endpoint.url(), endpoint.model);
+    let key = endpoint.learned_key();
     let mut options = learned().lock().unwrap().get(&key).copied().unwrap_or(Options::FIRST);
+    if ask.picture.is_some() && !options.pictures {
+        return Err(AiError::NoPictures);
+    }
     let mut attempt = 0;
     loop {
         let result = send(client, endpoint, ask, options).await;
         match result {
             Ok(text) => {
-                learned().lock().unwrap().insert(key, options);
+                // Another request may have found out about pictures meanwhile.
+                let mut learned = learned().lock().unwrap();
+                let pictures = learned.get(&key).is_none_or(|o| o.pictures);
+                learned.insert(key, Options { pictures, ..options });
                 return extract_json(&text).map_err(AiError::BadResponse);
+            }
+            Err(Failure { error: AiError::NoPictures, .. }) => {
+                learned().lock().unwrap().insert(key, Options { pictures: false, ..options });
+                return Err(AiError::NoPictures);
             }
             Err(Failure { error: AiError::BadRequest(why), .. }) => match options.without_rejected(endpoint.protocol, &why) {
                 Some(fewer) => options = fewer,
@@ -334,10 +363,12 @@ struct Options {
     format: bool,
     /// OpenAI protocol: which of REASONING to send; past its end, none.
     reasoning: usize,
+    /// It has not refused a picture.
+    pictures: bool,
 }
 
 impl Options {
-    const FIRST: Options = Options { effort: true, format: true, reasoning: 0 };
+    const FIRST: Options = Options { effort: true, format: true, reasoning: 0, pictures: true };
 
     /// What to ask with instead, after a 400 that may be about an optional
     /// part; None when it is about something else.
@@ -388,7 +419,13 @@ fn anthropic_body(endpoint: &Endpoint, ask: &Ask<'_>, options: Options) -> Value
         "max_tokens": ask.max_tokens,
         // The system prompt is the same every time: cache it.
         "system": [{ "type": "text", "text": ask.system, "cache_control": { "type": "ephemeral" } }],
-        "messages": [{ "role": "user", "content": ask.user }],
+        "messages": [{ "role": "user", "content": match ask.picture {
+            Some(picture) => json!([
+                { "type": "image", "source": { "type": "base64", "media_type": "image/jpeg", "data": picture } },
+                { "type": "text", "text": ask.user },
+            ]),
+            None => json!(ask.user),
+        } }],
     });
     let mut output = serde_json::Map::new();
     if options.effort {
@@ -410,7 +447,13 @@ fn openai_body(endpoint: &Endpoint, ask: &Ask<'_>, options: Options) -> Value {
         "model": endpoint.model,
         "messages": [
             { "role": "system", "content": ask.system },
-            { "role": "user", "content": ask.user },
+            { "role": "user", "content": match ask.picture {
+                Some(picture) => json!([
+                    { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{picture}") } },
+                    { "type": "text", "text": ask.user },
+                ]),
+                None => json!(ask.user),
+            } },
         ],
     });
     if let Some(level) = REASONING.get(options.reasoning) {
@@ -450,7 +493,11 @@ async fn send(
         .and_then(|v| v.trim().parse::<f64>().ok());
     let text = response.text().await.map_err(|e| Failure::from(network_error(&e)))?;
     if !(200..300).contains(&status) {
-        let error = status_error(status, &endpoint.scrub(&error_message(&text)), &endpoint.model);
+        let message = error_message(&text);
+        if ask.picture.is_some() && refuses_pictures(status, &message) {
+            return Err(AiError::NoPictures.into());
+        }
+        let error = status_error(status, &endpoint.scrub(&message), &endpoint.model);
         return Err(Failure { error, retry_after });
     }
     let value: Value = serde_json::from_str(&text).map_err(|_| Failure::from(AiError::BadResponse(endpoint.scrub(&text))))?;
@@ -462,6 +509,16 @@ async fn send(
         Protocol::OpenAi => openai_text(&value),
     }
     .map_err(Failure::from)
+}
+
+/// Whether an error is about the picture in the request. Services word it
+/// each their own way, and not all with a 400: "unknown variant `image_url`,
+/// expected `text`" (DeepSeek), 404 "No endpoints found that support image
+/// input" (OpenRouter), 500 "image input is not supported" (llama.cpp).
+fn refuses_pictures(status: u16, message: &str) -> bool {
+    let lower = message.to_lowercase();
+    matches!(status, 400 | 404 | 415 | 422 | 500 | 501)
+        && ["image", "vision", "multimodal", "multi-modal", "图片", "图像"].iter().any(|w| lower.contains(w))
 }
 
 fn network_error(error: &reqwest::Error) -> AiError {
@@ -635,7 +692,7 @@ mod tests {
     #[test]
     fn anthropic_request_shape() {
         let schema = json!({"type": "object"});
-        let ask = Ask { system: "sys", user: "hi", schema: &schema, max_tokens: 100 };
+        let ask = Ask { system: "sys", user: "hi", schema: &schema, max_tokens: 100, picture: None };
         let body = anthropic_body(&endpoint(Protocol::Anthropic, "https://x"), &ask, Options::FIRST);
         assert_eq!(body["system"][0]["cache_control"]["type"], "ephemeral");
         assert_eq!(body["output_config"]["effort"], "low");
@@ -648,7 +705,7 @@ mod tests {
     #[test]
     fn reasoning_models_are_asked_to_think_little() {
         let schema = json!({"type": "object"});
-        let ask = Ask { system: "sys", user: "hi", schema: &schema, max_tokens: 100 };
+        let ask = Ask { system: "sys", user: "hi", schema: &schema, max_tokens: 100, picture: None };
         let openai = endpoint(Protocol::OpenAi, "https://x");
         assert_eq!(openai_body(&openai, &ask, Options::FIRST)["reasoning_effort"], "none");
         let after = |options: Options, why: &str| options.without_rejected(Protocol::OpenAi, why);
@@ -671,6 +728,24 @@ mod tests {
         let plain = Options { effort: false, ..Options::FIRST };
         assert_eq!(anthropic(plain, "output_config.format is not supported").map(|o| o.format), Some(false));
         assert_eq!(anthropic(plain, "messages: too long"), None);
+    }
+
+    #[test]
+    fn pictures_go_before_the_text() {
+        let schema = json!({"type": "object"});
+        let ask = Ask { system: "sys", user: "hi", schema: &schema, max_tokens: 100, picture: Some("aGk=") };
+        let body = anthropic_body(&endpoint(Protocol::Anthropic, "https://x"), &ask, Options::FIRST);
+        let content = &body["messages"][0]["content"];
+        assert_eq!(content[0]["source"], json!({"type": "base64", "media_type": "image/jpeg", "data": "aGk="}));
+        assert_eq!(content[1]["text"], "hi");
+        let body = openai_body(&endpoint(Protocol::OpenAi, "https://x"), &ask, Options::FIRST);
+        let content = &body["messages"][1]["content"];
+        assert_eq!(content[0]["image_url"]["url"], "data:image/jpeg;base64,aGk=");
+        assert_eq!(content[1], json!({"type": "text", "text": "hi"}));
+
+        assert!(refuses_pictures(404, "No endpoints found that support image input"));
+        assert!(refuses_pictures(500, "image input is not supported"));
+        assert!(!refuses_pictures(429, "too many image requests") && !refuses_pictures(400, "bad model"));
     }
 
     #[test]
@@ -781,12 +856,54 @@ mod fallback_check {
         };
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let schema = json!({"type": "object"});
-        let ask = Ask { system: "s", user: "u", schema: &schema, max_tokens: 10 };
+        let ask = Ask { system: "s", user: "u", schema: &schema, max_tokens: 10, picture: None };
         assert_eq!(ask_json(&client, &endpoint, &ask).await.unwrap(), json!({"ok": 1}));
         assert_eq!(*seen.lock().unwrap(), [Some("none".to_string()), Some("minimal".to_string())]);
         // The next question goes straight to what worked.
         ask_json(&client, &endpoint, &ask).await.unwrap();
         assert_eq!(seen.lock().unwrap().len(), 3);
         assert_eq!(seen.lock().unwrap()[2].as_deref(), Some("minimal"));
+    }
+
+    #[tokio::test]
+    async fn a_model_that_takes_no_pictures_is_remembered() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let asked = Arc::new(Mutex::new(0));
+        let count = asked.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                *count.lock().unwrap() += 1;
+                let mut buf = [0u8; 65536];
+                let n = stream.read(&mut buf).unwrap();
+                let picture = String::from_utf8_lossy(&buf[..n]).contains("image_url");
+                let (status, reply) = if picture {
+                    ("400 Bad Request", r#"{"error":{"message":"messages[1]: unknown variant `image_url`, expected `text`"}}"#)
+                } else {
+                    ("200 OK", r#"{"choices":[{"finish_reason":"stop","message":{"content":"{\"ok\":1}"}}]}"#)
+                };
+                let response = format!("HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}", reply.len());
+                stream.write_all(response.as_bytes()).unwrap();
+            }
+        });
+        let endpoint = Endpoint {
+            protocol: Protocol::OpenAi,
+            base_url: format!("http://127.0.0.1:{port}/v1"),
+            model: "blind".into(),
+            api_key: None,
+            meter: None,
+        };
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let schema = json!({"type": "object"});
+        let with = Ask { system: "s", user: "u", schema: &schema, max_tokens: 10, picture: Some("aGk=") };
+        let without = Ask { picture: None, ..with };
+        assert!(takes_pictures(&endpoint));
+        assert_eq!(ask_json(&client, &endpoint, &with).await, Err(AiError::NoPictures));
+        assert!(!takes_pictures(&endpoint));
+        assert_eq!(ask_json(&client, &endpoint, &without).await.unwrap(), json!({"ok": 1}));
+        // Still known after a request without one, and not tried again.
+        assert_eq!(ask_json(&client, &endpoint, &with).await, Err(AiError::NoPictures));
+        assert_eq!(*asked.lock().unwrap(), 2);
     }
 }

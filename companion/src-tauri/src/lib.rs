@@ -12,6 +12,7 @@ mod dictionary;
 mod glossary;
 mod guide;
 mod keywords;
+mod look;
 mod pipeline;
 mod prompts;
 mod providers;
@@ -79,6 +80,8 @@ pub struct Shared {
     tray: Mutex<Option<TrayItems>>,
     /// The talk with the companion so far, for as long as the app runs.
     talk: Mutex<Vec<Turn>>,
+    /// The last look at the game's screen, for the companion.
+    pub looks: look::Looks,
     /// The region being framed again, if any.
     picking: Mutex<Option<String>>,
     /// Saves of the overlay's position wait for dragging to stop.
@@ -102,6 +105,7 @@ impl Shared {
             hotkeys: Mutex::new(Hotkeys::default()),
             tray: Mutex::new(None),
             talk: Mutex::new(Vec::new()),
+            looks: look::Looks::default(),
             picking: Mutex::new(None),
             bounds_saves: AtomicU64::new(0),
         }
@@ -277,7 +281,14 @@ fn on_hotkey(app: &AppHandle, shortcut: &Shortcut) {
         // Not on this thread, which is the event loop's: making the window
         // waits for it (on Windows, for good).
         let app = app.clone();
-        tauri::async_runtime::spawn(async move { windows::toggle_ask(&app) });
+        tauri::async_runtime::spawn(async move {
+            // Showing, but the player has gone back to the game: they want to
+            // ask something new.
+            match windows::ask_shown(&app) {
+                (true, true) => windows::hide_ask(&app),
+                _ => look::open(&app, &shared).await,
+            }
+        });
     } else if pause {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -402,7 +413,7 @@ fn build_tray(app: &AppHandle, shared: &Shared) -> tauri::Result<()> {
             let id = event.id().as_ref().to_string();
             tauri::async_runtime::spawn(async move {
                 match id.as_str() {
-                    "ask" => windows::show_ask(&app),
+                    "ask" => look::open(&app, &shared).await,
                     "reply" => windows::show_reply(&app),
                     "translate" => {
                         let on = !shared.is_translating();
@@ -556,7 +567,7 @@ async fn ask_reply(shared: &Shared, text: &str) -> Result<prompts::Reply, String
     let recent = shared.history(6);
     let user = prompts::reply_user(text, &hints, &recent);
     let schema = prompts::reply_schema();
-    let ask = Ask { system: prompts::REPLY_SYSTEM, user: &user, schema: &schema, max_tokens: 2000 };
+    let ask = Ask { system: prompts::REPLY_SYSTEM, user: &user, schema: &schema, max_tokens: 2000, picture: None };
     let asked = Instant::now();
     let answer = ask_json(&shared.client, &endpoint, &ask).await;
     shared.speed.note(speed::Step::Reply, asked.elapsed());
@@ -611,6 +622,9 @@ struct AskView {
     talk: Vec<Turn>,
     /// Why the AI cannot be asked, if so.
     problem: Option<String>,
+    look: look::LookView,
+    /// Who the screen is sent to, for the player to agree to.
+    provider: &'static str,
     can_read_screen: bool,
     /// Whether names the data lacks may be looked up on the wiki.
     wiki: bool,
@@ -625,6 +639,8 @@ fn ask_view(shared: &Shared) -> AskView {
         advice: guide::advice(&settings.character),
         talk: shared.talk.lock().unwrap_or_else(|e| e.into_inner()).clone(),
         problem: shared.ask_endpoint(&settings).err().map(|e| e.to_string()),
+        look: look::view(shared),
+        provider: providers::preset(&settings.provider).map_or("", |p| p.name),
         can_read_screen: capture::supported(),
         wiki: settings.wiki,
         game_build: guide::game_build(),
@@ -673,36 +689,57 @@ async fn guide_search(shared: State<'_>, text: String) -> Result<Vec<Fact>, Stri
     Ok(close.into_iter().filter_map(guide::fact).collect())
 }
 
-#[derive(Serialize)]
-struct ScreenView {
-    text: String,
-    /// What the guide knows of it.
-    facts: Vec<Fact>,
-}
-
-/// Reads the text on the screen the game is on, once, because the player
-/// clicked 看屏幕. The picture stays in memory; the text goes to the AI only
-/// with their next question.
+/// Takes another look at the game's screen, because the player clicked 看屏幕.
 #[tauri::command]
-async fn read_screen(app: AppHandle, shared: State<'_>) -> Result<ScreenView, String> {
-    let settings = shared.settings();
-    let rect = windows::game_screen(&app, &settings.regions).ok_or("找不到屏幕")?;
-    let lines = with_settings_hidden(&app, &shared, shared.capturer.read(rect)).await.map_err(|e| e.to_string())?;
-    let text = advisor::screen_text(&lines);
-    if text.is_empty() {
-        return Err("屏幕上没认出文字。先在游戏里打开任务或物品的说明，再点一次。".into());
-    }
-    let named = guide::named_in(&text, &settings.character, 8);
-    Ok(ScreenView { text, facts: named.into_iter().filter_map(guide::fact).collect() })
+async fn look_now(app: AppHandle, shared: State<'_>) -> Result<(), String> {
+    look::take(&app, &shared).await;
+    Ok(())
 }
 
+/// The player's answer to whether their screen may be sent to the AI.
+#[tauri::command]
+async fn answer_consent(app: AppHandle, shared: State<'_>, how: String) -> Result<(), String> {
+    look::answer_consent(&app, &shared, &how).await
+}
+
+/// Puts what was seen of the screen away, or stops a look under way.
+#[tauri::command]
+async fn drop_look(app: AppHandle, shared: State<'_>) -> Result<(), String> {
+    shared.looks.clear();
+    look::tell(&app, &shared);
+    Ok(())
+}
+
+/// The picture that was sent (or, before the player has agreed, would be),
+/// for them to check.
+#[tauri::command]
+async fn look_picture(shared: State<'_>) -> Result<Option<String>, String> {
+    Ok(shared.looks.now().picture.map(|jpeg| format!("data:image/jpeg;base64,{jpeg}")))
+}
+
+/// The screen shows another character than the player told of, and they said
+/// to go by it.
+#[tauri::command]
+async fn take_offer(app: AppHandle, shared: State<'_>) -> Result<AskView, String> {
+    let look = shared.looks.now();
+    if let Some(character) = look.offer {
+        shared.update(|s| s.character = character)?;
+        shared.looks.change(look.id, |l| l.offer = None);
+        changed(&app, &shared);
+    }
+    Ok(ask_view(&shared))
+}
+
+/// `screen`: take along what was seen on it. `said`: the line about it, if
+/// the player put it right.
 #[tauri::command]
 async fn ask(
     app: AppHandle,
     shared: State<'_>,
     question: String,
-    screen: Option<String>,
-) -> Result<advisor::Answer, String> {
+    screen: bool,
+    said: Option<String>,
+) -> Result<Turn, String> {
     let text = question.trim();
     if text.is_empty() {
         return Err("先输入要问的话。".into());
@@ -710,32 +747,48 @@ async fn ask(
     if text.chars().count() > advisor::MOST_QUESTION {
         return Err(format!("太长了，一次最多 {} 个字。", advisor::MOST_QUESTION));
     }
+    let progress = |progress: advisor::Progress| {
+        let _ = app.emit_to(windows::ASK, "ask-progress", progress);
+    };
+    let look = if screen {
+        if shared.looks.now().phase == look::Phase::Looking {
+            progress(advisor::Progress { text: "先看完你的屏幕……".into() });
+        }
+        shared.looks.settled(look::MOST_WAIT).await
+    } else {
+        look::Look::default()
+    };
+    // Read after the look: that may have filled in the character.
     let settings = shared.settings();
     let endpoint = shared.ask_endpoint(&settings).map_err(|e| e.to_string())?;
     let earlier = shared.talk.lock().unwrap_or_else(|e| e.into_inner()).clone();
     // Only while chat is being translated, as the privacy statement says.
     let chat = if shared.reading_chat() { shared.history(8) } else { Vec::new() };
+    let said: Option<String> = said.map(|s| s.trim().chars().take(200).collect()).filter(|s: &String| !s.is_empty());
+    let on_screen = look.seen.as_deref().filter(|seen| seen.game).map(|seen| advisor::Screen {
+        seen: Some(seen),
+        said: said.as_deref(),
+        text: &look.text,
+        picture: look.picture.as_deref(),
+    });
     let asked = advisor::Question {
         text,
-        screen: screen.as_deref(),
+        screen: on_screen.as_ref(),
         who: &settings.character,
         chat: &chat,
         earlier: &earlier,
         wiki: settings.wiki.then_some(wiki::SITE),
     };
     let started = Instant::now();
-    let answer = advisor::ask(&shared.client, &endpoint, &asked, |progress| {
-        let _ = app.emit_to(windows::ASK, "ask-progress", progress);
-    })
-    .await;
+    let answer = advisor::ask(&shared.client, &endpoint, &asked, progress).await;
     shared.speed.note(speed::Step::Ask, started.elapsed());
-    let answer = answer.map_err(|e| e.to_string())?;
+    let turn = Turn { question: text.to_string(), screen: on_screen.is_some(), answer: answer.map_err(|e| e.to_string())? };
     let mut talk = shared.talk.lock().unwrap_or_else(|e| e.into_inner());
-    talk.push(Turn { question: text.to_string(), screen: screen.is_some(), answer: answer.clone() });
+    talk.push(turn.clone());
     if talk.len() > 30 {
         talk.remove(0);
     }
-    Ok(answer)
+    Ok(turn)
 }
 
 /// Starts the talk over.
@@ -745,8 +798,20 @@ fn clear_talk(shared: State<'_>) {
 }
 
 #[tauri::command]
-async fn open_ask(app: AppHandle) {
-    windows::show_ask(&app);
+async fn open_ask(app: AppHandle, shared: State<'_>) -> Result<(), String> {
+    look::open(&app, &shared).await;
+    Ok(())
+}
+
+/// The overlay's button: opens 问伴侣, or puts it away.
+#[tauri::command]
+async fn toggle_ask(app: AppHandle, shared: State<'_>) -> Result<(), String> {
+    if windows::ask_shown(&app).0 {
+        windows::hide_ask(&app);
+    } else {
+        look::open(&app, &shared).await;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -926,7 +991,7 @@ async fn close_overlay(app: AppHandle, shared: State<'_>) -> Result<(), String> 
 }
 
 #[tauri::command]
-fn set_overlay_lock(app: AppHandle, shared: State<'_>, locked: bool) -> Result<(), String> {
+async fn set_overlay_lock(app: AppHandle, shared: State<'_>, locked: bool) -> Result<(), String> {
     set_overlay_locked(&app, &shared, locked)
 }
 
@@ -1035,6 +1100,11 @@ pub fn run() {
             }
             (windows::OVERLAY, WindowEvent::Moved(_) | WindowEvent::Resized(_)) => {
                 overlay_moved(window.app_handle(), window);
+                windows::place_ask_button(window.app_handle());
+            }
+            // The picture of the screen is kept no longer than it is of use.
+            (windows::ASK, WindowEvent::Destroyed) => {
+                window.app_handle().state::<Arc<Shared>>().looks.clear();
             }
             _ => {}
         })
@@ -1052,10 +1122,15 @@ pub fn run() {
             use_wiki,
             guide_fact,
             guide_search,
-            read_screen,
+            look_now,
+            answer_consent,
+            drop_look,
+            look_picture,
+            take_offer,
             ask,
             clear_talk,
             open_ask,
+            toggle_ask,
             hide_ask,
             open_settings,
             pick_region,

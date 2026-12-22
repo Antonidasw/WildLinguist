@@ -1,6 +1,6 @@
 [package]
 name = "wildlinguist-companion"
-version = "0.2.0"
+version = "0.3.0"
 description = "WildLinguist companion: guides and advice, reply assistant and chat translation for WoW: Forever"
 license = "MIT"
 edition = "2021"
@@ -19,6 +19,8 @@ strip = true
 
 [dependencies]
 aho-corasick = "1.1.5"
+base64 = "0.23.1"
+jpeg-encoder = "0.7.1"
 keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "native-tls", "http2", "system-proxy"] }
 serde = { version = "1.0.229", features = ["derive"] }

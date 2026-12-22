@@ -309,7 +309,7 @@ async fn translate(app: &AppHandle, shared: &Shared, settings: &Settings, batch:
     let user = prompts::translate_user(&numbered, &hints, context, assist);
     let schema = prompts::translate_schema();
     let system = if assist { prompts::ASSIST_SYSTEM } else { prompts::TRANSLATE_SYSTEM };
-    let ask = Ask { system, user: &user, schema: &schema, max_tokens: 4000 };
+    let ask = Ask { system, user: &user, schema: &schema, max_tokens: 4000, picture: None };
     let asked = Instant::now();
     let answer = ask_json(&shared.client, &endpoint, &ask).await;
     shared.speed.note(Step::Answer, asked.elapsed());

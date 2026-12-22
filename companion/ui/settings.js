@@ -64,6 +64,8 @@ function render() {
   setValue($("#ask-model"), ps.ask_model || "");
   $("#ask-model").placeholder = `和翻译一样（${ps.model || p.model || "还没填"}）`;
   $("#wiki").checked = s.wiki;
+  $("#look-on-open").checked = s.look_on_open;
+  $("#look-picture").value = s.look_picture ? "picture" : "text";
 
   // Translation.
   $("#capture-unsupported").classList.toggle("hidden", state.capture_supported);
@@ -293,6 +295,15 @@ $("#wiki").addEventListener("change", (e) => {
   save();
 });
 
+$("#look-on-open").addEventListener("change", (e) => {
+  state.settings.look_on_open = e.target.checked;
+  save();
+});
+$("#look-picture").addEventListener("change", (e) => {
+  state.settings.look_picture = e.target.value === "picture";
+  save();
+});
+
 // Hotkeys.
 for (const [id, field] of [["#reply-hotkey", "reply_hotkey"], ["#pause-hotkey", "pause_hotkey"], ["#ask-hotkey", "ask_hotkey"]]) {
   $(id).addEventListener("change", (e) => {
@@ -406,7 +417,7 @@ function seconds(ms) {
 
 async function renderSpeed() {
   const speed = await invoke("get_speed");
-  for (const step of ["reading", "answer", "translated", "reply", "ask"]) {
+  for (const step of ["reading", "answer", "translated", "reply", "ask", "look"]) {
     const found = speed[step];
     $(`#speed-${step}`).textContent = found ? `一般 ${seconds(found[0])}，最慢 ${seconds(found[1])}` : "还没有";
   }

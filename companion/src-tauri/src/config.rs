@@ -100,6 +100,14 @@ pub struct Settings {
     pub character: Character,
     /// Whether 问伴侣 may look names up on Warcraft Wiki.
     pub wiki: bool,
+    /// Whether opening 问伴侣 takes a look at the game's screen (look.rs).
+    pub look_on_open: bool,
+    /// Whether the AI gets a picture of the screen for that; else only the
+    /// text read off it on this computer.
+    pub look_picture: bool,
+    /// The player has agreed to either going to the AI. Asked for the first
+    /// time they open 问伴侣; until then nothing of the screen is sent.
+    pub look_agreed: bool,
     /// The player's character names, so their own lines are not translated.
     pub player_names: Vec<String>,
     /// Words to watch for in chat; messages with one stand out.
@@ -128,6 +136,9 @@ impl Default for Settings {
             ask_hotkey: "Alt+G".into(),
             character: Character::default(),
             wiki: false,
+            look_on_open: true,
+            look_picture: true,
+            look_agreed: false,
             player_names: Vec::new(),
             keywords: Vec::new(),
             keywords_only: true,

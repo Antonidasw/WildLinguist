@@ -1,5 +1,7 @@
 // 问伴侣: what suits the character now (from the guide's data, at once), and
-// questions answered by the AI with the data it used shown next to them.
+// questions answered by the AI with the data it used shown next to them. When
+// it opens, the AI takes one look at the game's screen (look.rs), and what it
+// saw goes with the questions until the player puts it away.
 "use strict";
 
 const input = $("#input");
@@ -10,11 +12,13 @@ const home = $("#home");
 const scroll = $("#scroll");
 const KINDS = { quest: "任务", item: "物品", npc: "NPC", object: "物体", zone: "地图", dungeon: "副本", wiki: "网页" };
 const QUICK = ["我现在该干什么？", "只有一个小时，玩点什么？", "怎么升级快？", "怎么攒钱？"];
-const SCREEN_QUESTION = "我屏幕上打开的这个是什么？该怎么做？";
+const SCREEN_QUESTION = "我屏幕上这个是什么？该怎么做？";
+const PLACEHOLDER = "问我任务怎么做、装备哪里掉、副本怎么打、接下来玩什么……";
 
 let view = null;
 let busy = false;
-let screenRead = null; // what 看屏幕 read, for the next question
+let seen = null; // the look at the screen, as Rust tells it (LookView)
+let said = null; // the line about it, as the player put it right
 let working = null; // the "在想……" line of the question being answered
 
 function showMessage(error) {
@@ -210,10 +214,10 @@ function answerNodes(answer, last, again) {
   return nodes;
 }
 
-function turnNode(question, withScreen) {
+function turnNode(question, screen) {
   const answer = el("div", { class: "answer" });
   const node = el("div", { class: "turn" }, [
-    el("div", { class: "question" }, [question, withScreen ? el("span", { class: "with-screen", text: "附上了屏幕上的字" }) : null]),
+    el("div", { class: "question" }, [question, screen ? el("span", { class: "with-screen", text: "结合了你的屏幕" }) : null]),
     answer,
   ]);
   // Follow-ups of earlier answers have had their time.
@@ -221,6 +225,9 @@ function turnNode(question, withScreen) {
   talk.append(node);
   return answer;
 }
+
+// Whether what is on the screen goes with a question.
+const withScreen = () => Boolean(seen) && (seen.phase === "looking" || (seen.phase === "seen" && seen.game));
 
 function renderTalk(turns) {
   talk.replaceChildren();
@@ -233,13 +240,24 @@ function renderTalk(turns) {
 function talkChanged() {
   const any = talk.children.length > 0;
   $("#new-talk").classList.toggle("hidden", !any);
-  $("#quick").classList.toggle("hidden", any);
+  renderQuick();
+}
+
+// Questions to click: what the AI thinks the player may want to know, having
+// seen the screen; else a few common ones, until there is a talk.
+let quickUsed = false;
+function renderQuick() {
+  const guessed = !quickUsed && seen && seen.phase === "seen" && seen.game ? seen.ask : [];
+  const asking = seen && seen.phase === "consent";
+  const texts = guessed.length ? guessed : talk.children.length || asking ? [] : QUICK;
+  $("#quick").replaceChildren(...texts.map((text) => el("button", { class: "chip", text, onclick: () => submit(text) })));
+  $("#quick").classList.toggle("hidden", !texts.length);
 }
 
 function setBusy(on) {
   busy = on;
   go.disabled = on;
-  look.disabled = on || !view || !view.can_read_screen;
+  updateLook();
 }
 
 // The wiki knows much of what is new in Forever. It is asked only once the
@@ -267,15 +285,15 @@ function wikiOffer(again) {
 }
 
 async function submit(text) {
-  const question = (text || input.value).trim() || (screenRead ? SCREEN_QUESTION : "");
+  const question = (text || input.value).trim() || (withScreen() ? SCREEN_QUESTION : "");
   if (!question || busy) return;
   setBusy(true);
   showMessage();
-  const screen = screenRead;
-  setScreen(null);
+  const screen = withScreen();
+  quickUsed = true;
   if (!text) input.value = "";
   home.open = false;
-  const answer = turnNode(question, Boolean(screen));
+  const answer = turnNode(question, screen);
   talkChanged();
   working = el("p", { class: "working", text: "在想……" });
   answer.append(working);
@@ -289,12 +307,11 @@ async function submit(text) {
     if (working && working.parentElement === answer && found.length) answer.append(factChips(found, "资料里有："));
   });
   try {
-    const result = await invoke("ask", { question, screen: screen ? screen.text : null });
+    const turn = await invoke("ask", { question, screen, said });
     working = null;
-    answer.replaceChildren(...answerNodes(result, true, () => {
-      screenRead = screen;
-      submit(question);
-    }));
+    // The look may have failed meanwhile.
+    if (!turn.screen) $(".with-screen", answer.parentElement)?.remove();
+    answer.replaceChildren(...answerNodes(turn.answer, true, () => submit(question)));
     // Its beginning, however long it is.
     answer.parentElement.scrollIntoView({ block: "start", behavior: "smooth" });
   } catch (error) {
@@ -303,7 +320,7 @@ async function submit(text) {
     const text = errorText(error);
     const line = el("p", { class: "bad", text: text });
     if (/key|设置|模型|地址/.test(text)) line.append(settingsButton());
-    else line.append(el("button", { text: "再问一次", onclick: () => { screenRead = screen; answer.parentElement.remove(); submit(question); } }));
+    else line.append(el("button", { text: "再问一次", onclick: () => { answer.parentElement.remove(); submit(question); } }));
     // The data does not need the AI.
     answer.replaceChildren(line, ...facts.slice(0, 3).map((fact) => el("div", { class: "details" }, [factNode(fact, true)])));
     if (!text.includes("key") && !input.value) input.value = question;
@@ -313,7 +330,6 @@ async function submit(text) {
   }
 }
 
-$("#quick").append(...QUICK.map((text) => el("button", { class: "chip", text, onclick: () => submit(text) })));
 $("#new-talk").addEventListener("click", async () => {
   if (busy) return;
   await invoke("clear_talk");
@@ -323,39 +339,92 @@ $("#new-talk").addEventListener("click", async () => {
   input.focus();
 });
 
-// 看屏幕. ----------------------------------------------------------------------
+// The look at the screen. --------------------------------------------------------
 
-function setScreen(read) {
-  screenRead = read;
-  $("#screen").classList.toggle("hidden", !read);
-  $("#screen-text").classList.add("hidden");
-  input.placeholder = read ? "想问什么？直接按回车就是问：这是什么，该怎么做" : "问我任务怎么做、装备哪里掉、副本怎么打、接下来玩什么……";
-  if (!read) return;
-  const names = read.facts.slice(0, 3).map((f) => f.zh || f.en).join("、");
-  $("#screen-label").textContent = names ? `读到屏幕上有：${names}` : `读到了屏幕上的 ${[...read.text].length} 个字`;
-  $("#screen-text").textContent = read.text;
+const looking = () => Boolean(seen) && seen.phase === "looking";
+
+function updateLook() {
+  const can = Boolean(view) && view.can_read_screen && !view.problem;
+  look.disabled = busy || looking() || !can;
+  look.textContent = looking() ? "在看……" : seen && ["seen", "failed"].includes(seen.phase) ? "再看一次" : "看屏幕";
+  look.title = !view || view.can_read_screen ? "截一次游戏屏幕给 AI 看，然后接着问" : "这台电脑还不支持看屏幕";
 }
 
-look.addEventListener("click", async () => {
-  if (busy) return;
-  setBusy(true);
-  showMessage();
-  look.textContent = "在读……";
-  try {
-    setScreen(await invoke("read_screen"));
-  } catch (error) {
-    showMessage(error);
-  } finally {
-    look.textContent = "看屏幕";
-    setBusy(false);
+function renderLook(next) {
+  seen = next;
+  said = null;
+  quickUsed = false;
+  const { phase } = seen;
+  const saw = $("#saw");
+  const box = $("#screen");
+  $("#consent").classList.toggle("hidden", phase !== "consent");
+  box.classList.toggle("hidden", !["looking", "seen", "failed"].includes(phase));
+  box.classList.toggle("bad", phase === "failed");
+  box.classList.toggle("looking", phase === "looking");
+  $("#screen-label").textContent = { looking: "在看你的屏幕，你先打字……", seen: seen.game ? "看到：" : "", failed: `没看成：${seen.problem}` }[phase] || "";
+  saw.textContent = phase === "seen" ? seen.saw : "";
+  saw.contentEditable = phase === "seen" && seen.game ? "plaintext-only" : "false";
+  const offer = $("#offer");
+  offer.classList.toggle("hidden", !seen.offer);
+  offer.textContent = seen.offer ? `上面改成 ${seen.offer}` : "";
+  $("#screen-show").classList.toggle("hidden", phase !== "seen");
+  $("#screen-drop").textContent = phase === "looking" ? "不用看了" : "不用管屏幕";
+  $("#screen-details").classList.add("hidden");
+  input.placeholder = withScreen() ? "想问什么？直接按回车，就是问屏幕上这个该怎么做" : PLACEHOLDER;
+  if (phase === "consent") {
+    $("#consent-provider").textContent = `你选的 AI「${view.provider}」`;
+    showPicture($("#consent-picture"));
+  }
+  updateLook();
+  renderQuick();
+}
+
+async function showPicture(image) {
+  const source = await invoke("look_picture").catch(() => null);
+  image.classList.toggle("hidden", !source);
+  if (source) image.src = source;
+  else image.removeAttribute("src");
+}
+
+// The line can be put right; the answers then go by the player's words.
+$("#saw").addEventListener("input", (e) => {
+  const text = e.target.textContent.trim();
+  said = text && text !== seen.saw ? text : null;
+});
+$("#saw").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) {
+    e.preventDefault();
     input.focus();
   }
 });
-$("#screen-show").addEventListener("click", () => $("#screen-text").classList.toggle("hidden"));
+
+look.addEventListener("click", () => invoke("look_now").catch(showMessage));
 $("#screen-drop").addEventListener("click", () => {
-  setScreen(null);
+  invoke("drop_look").catch(showMessage);
   input.focus();
 });
+$("#screen-show").addEventListener("click", async () => {
+  const details = $("#screen-details");
+  if (!details.classList.toggle("hidden")) {
+    await showPicture($("#screen-picture"));
+    const read = seen.picture ? "" : `屏幕上认出的字：\n${seen.text}\n\n`;
+    $("#screen-text").textContent = `${read}AI 记下的：\n${seen.details || seen.saw}`;
+  }
+});
+$("#offer").addEventListener("click", async () => {
+  try {
+    render(await invoke("take_offer"));
+    $("#offer").classList.add("hidden");
+  } catch (error) {
+    showMessage(error);
+  }
+});
+for (const [id, how] of [["#consent-picture-yes", "picture"], ["#consent-text-yes", "text"], ["#consent-no", "no"]]) {
+  $(id).addEventListener("click", () => {
+    invoke("answer_consent", { how }).catch(showMessage);
+    input.focus();
+  });
+}
 
 // Keys and events. ---------------------------------------------------------------
 
@@ -377,8 +446,7 @@ document.addEventListener("keydown", (event) => {
 
 async function refresh() {
   render(await invoke("get_ask"));
-  look.disabled = busy || !view.can_read_screen;
-  look.title = view.can_read_screen ? "读一次游戏屏幕上的字，比如打开着的任务说明，然后接着问" : "这台电脑还不支持屏幕识字";
+  updateLook();
 }
 
 listen("ask-progress", ({ text }) => {
@@ -388,13 +456,20 @@ listen("ask-shown", () => {
   input.focus();
   refresh();
 });
+let early = null; // a look that changed before the page had its first view
+listen("look-changed", (next) => {
+  if (view) renderLook(next);
+  else early = next;
+});
 listen("state-changed", refresh);
 
 refresh().then(() => {
+  renderLook(early || view.look);
   renderTalk(view.talk);
   home.open = !view.talk.length;
   if (view.talk.length) scroll.scrollTop = scroll.scrollHeight;
   if (view.problem) showMessage(`${view.problem}没有 AI 也能查资料：上面的推荐，或者直接输入任务、物品、副本的名字。`);
-  if (!view.character.level) $("#level").focus();
+  // Unless a look at the screen may find it out.
+  if (!view.character.level && seen.phase === "none") $("#level").focus();
   else input.focus();
 });

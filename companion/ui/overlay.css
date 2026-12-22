@@ -40,8 +40,14 @@ body.locked #frame {
   cursor: grab;
 }
 body.locked #bar { display: none; }
+/* Room for the button to 问伴侣, which is a window of its own over the
+   corner (windows.rs). */
+body.locked #lines { padding-right: 38px; }
 #bar .spacer { flex: 1; }
+/* Short of room, the name gives way first, then the state; never the buttons. */
+#title, #state { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #title {
+  flex-shrink: 1000;
   color: #f2c14e;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -59,6 +65,8 @@ body.locked #bar { display: none; }
 }
 #state.paused { color: #e8b75a; }
 #bar button {
+  flex: none;
+  white-space: nowrap;
   font: inherit;
   font-size: 11px;
   color: #e6dcc6;
@@ -74,8 +82,16 @@ body.locked #bar { display: none; }
 #bar button:disabled:hover { color: #e6dcc6; border-color: rgba(242, 193, 78, 0.22); background: rgba(0, 0, 0, 0.3); }
 /* The gear in use, in gold: it is a setting, not an action. */
 #bar #mode { color: #f2c14e; border-color: rgba(242, 193, 78, 0.5); }
+#bar #ask { color: #201a08; background: #f2c14e; border-color: #f2c14e; font-weight: 600; }
+#bar #ask:hover { color: #201a08; background: #ffd873; }
 #bar #close { border-color: transparent; background: none; padding: 1px 5px; }
 #bar #close:hover { color: #ff9a8c; }
+
+@media (max-width: 400px) {
+  #title, #state { display: none; }
+  #bar { gap: 3px; }
+  #bar button { padding: 1px 5px; }
+}
 
 #status {
   font-size: 12px;

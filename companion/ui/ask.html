@@ -31,19 +31,44 @@
   </main>
 
   <footer>
-    <div id="quick"></div>
-    <div id="screen" class="hidden">
-      <span id="screen-label"></span>
-      <button id="screen-show" class="link">看读到了什么</button>
-      <button id="screen-drop" class="link">不要了</button>
-      <pre id="screen-text" class="hidden"></pre>
+    <div id="consent" class="hidden">
+      <p class="lead">打开这里时，让我看一眼你的游戏屏幕吗？</p>
+      <div class="both">
+        <img id="consent-picture" alt="刚截的屏幕">
+        <ul>
+          <li>截一张屏，发给<b id="consent-provider"></b>，认出你的等级、在哪、在做什么，不用你自己说。</li>
+          <li>发的是<b>整块屏幕</b>，就像这张。别的窗口露在外面，也会一起发出去。</li>
+          <li>每次打开只看一次，不会一直盯着；截图不存到硬盘。</li>
+        </ul>
+      </div>
+      <div class="choices">
+        <button id="consent-picture-yes" class="primary">可以，发截图</button>
+        <button id="consent-text-yes" title="在这台电脑上认字，只把认出来的字发出去。看不到地图和图标，小字容易认错。">只发屏幕上的字</button>
+        <button id="consent-no">不用看</button>
+      </div>
     </div>
+    <div id="screen" class="hidden">
+      <div class="line">
+        <span id="screen-label"></span>
+        <span id="saw" spellcheck="false" title="看错了？点一下直接改"></span>
+      </div>
+      <div class="links">
+        <button id="offer" class="link"></button>
+        <button id="screen-show" class="link">看看发了什么</button>
+        <button id="screen-drop" class="link">不用管屏幕</button>
+      </div>
+      <div id="screen-details" class="hidden">
+        <img id="screen-picture" alt="发出去的截图">
+        <pre id="screen-text"></pre>
+      </div>
+    </div>
+    <div id="quick"></div>
     <p id="message" class="hidden"></p>
     <div id="bar">
       <textarea id="input" rows="2" autofocus placeholder="问我任务怎么做、装备哪里掉、副本怎么打、接下来玩什么……"></textarea>
       <div id="buttons">
         <button id="go" class="primary">问 ⏎</button>
-        <button id="look" title="读一次游戏屏幕上的字，比如打开着的任务说明，然后接着问">看屏幕</button>
+        <button id="look"></button>
       </div>
     </div>
     <p class="muted small keys"><kbd>⏎</kbd> 问　<kbd>Shift</kbd>+<kbd>⏎</kbd> 换行　<kbd>Esc</kbd> 回到游戏</p>

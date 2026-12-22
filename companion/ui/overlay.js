@@ -11,7 +11,6 @@ const byId = new Map();
 let fadeSeconds = 45;
 let translating = false;
 let pauseHotkey = "";
-let askHotkey = "";
 let mode = "full";
 const MODES = { full: "全翻译", assist: "AI 辅助", dictionary: "词典辅助" };
 const KINDS = { slang: "黑话", item: "物品", spell: "法术", npc: "NPC", zone: "地名", name: "名字", word: "词典" };
@@ -29,7 +28,6 @@ function apply(state) {
   document.body.classList.toggle("lookup", isLookup());
   fadeSeconds = overlay.fade_seconds;
   pauseHotkey = state.settings.pause_hotkey;
-  askHotkey = state.settings.ask_hotkey;
   $("#mode").textContent = MODES[mode];
   const lock = $("#lock");
   lock.disabled = isLookup();
@@ -274,6 +272,7 @@ query.addEventListener("keydown", (e) => {
 
 // Buttons and events. -------------------------------------------------------
 
+$("#ask").addEventListener("click", () => invoke("toggle_ask"));
 $("#pause").addEventListener("click", () => invoke("set_translation", { on: !translating }));
 $("#mode").addEventListener("click", () => {
   const ids = Object.keys(MODES);
@@ -301,7 +300,7 @@ listen("status", status);
 // chat.
 listen("level-up", ({ level, text }) => {
   if (isLookup()) return;
-  const ask = askHotkey ? `按 ${hotkeyLabel(askHotkey)} 细问。` : "";
+  const ask = document.body.classList.contains("locked") ? "点右上角的「问」细问。" : "点上面的「问伴侣」细问。";
   const node = el("div", { class: "line as-is hit" }, [
     el("div", { class: "zh" }, [el("span", { class: "keyword", text: `升到 ${level} 级` }), `${text}。${ask}`]),
   ]);

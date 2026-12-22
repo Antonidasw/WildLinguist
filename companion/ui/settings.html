@@ -58,7 +58,7 @@
       </div>
       <p class="muted small indent">key 只存在这台电脑的系统钥匙串里，只会发给你选的服务商。
         发给 AI 的只有：框选区域里识别出的聊天文字、你在回复助手里输入的话，还有你问伴侣时的问题、你填的角色情况、最近几句聊天，
-        以及你点了「看屏幕」时那一次屏幕上的文字。发的都是文字，不发截图。</p>
+        以及你同意以后，每次打开问伴侣时的<b>一张整屏截图</b>（也可以改成只发屏幕上的字）。聊天翻译只发文字，不发截图。</p>
     </section>
 
     <section>
@@ -75,6 +75,7 @@
       <div class="row"><label>原文到译文</label><span id="speed-translated"></span></div>
       <div class="row"><label>回复助手</label><span id="speed-reply"></span></div>
       <div class="row"><label>问伴侣</label><span id="speed-ask"></span></div>
+      <div class="row"><label>看屏幕</label><span id="speed-look"></span></div>
       <p class="muted small indent">「原文到译文」比「AI 翻译」多出来的，是排队等 AI 的时间。AI 慢：换个快的模型，比如
         <span class="nowrap">claude-haiku-5-5</span>、<span class="nowrap">gemini-2.5-flash</span>、<span class="nowrap">deepseek-chat</span>，别用会「深度思考」的。识字慢：只框聊天框，别框太大。</p>
     </section>
@@ -87,8 +88,21 @@
         <span id="ask-hotkey-label" class="muted"></span>
         <button id="ask-open">打开问伴侣</button>
       </div>
-      <p class="indent">任务怎么做、装备哪里掉、副本怎么打、这个等级去哪玩，都可以问。在窗口上面填好等级、种族、职业，不用 AI 也会推荐地图和副本。
-        游戏里打开着任务或物品说明时，点「看屏幕」，它读一次屏幕上的字，再按那个回答。</p>
+      <p class="indent">翻译框上点「问伴侣」也能打开，锁定以后是右上角的圆钮「问」。任务怎么做、装备哪里掉、副本怎么打、这个等级去哪玩，都可以问。
+        不用 AI 也会按你的等级、种族、职业推荐地图和副本。</p>
+      <div class="row">
+        <label>看游戏屏幕</label>
+        <label class="check"><input id="look-on-open" type="checkbox"> 打开时看一眼，认出我的等级、在哪、在做什么</label>
+      </div>
+      <div class="row">
+        <label></label>
+        <select id="look-picture" class="grow">
+          <option value="picture">发截图：看得到地图、图标和整个画面</option>
+          <option value="text">只发屏幕上的字：在这台电脑上认字，不发截图</option>
+        </select>
+      </div>
+      <p class="muted small indent">每次打开只看一次，要用一次 AI 请求；看的是整块屏幕，露在外面的别的窗口也会一起发给你选的 AI。截图不存到硬盘。
+        模型看不了图片时，自动改成只发字。</p>
       <div class="row">
         <label for="ask-model">问答用的模型</label>
         <input id="ask-model" type="text" spellcheck="false" class="grow">

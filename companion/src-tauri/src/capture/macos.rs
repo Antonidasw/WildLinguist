@@ -19,6 +19,7 @@ use objc2_screen_capture_kit::{
 };
 use objc2_vision::{VNImageRequestHandler, VNRecognizeTextRequest, VNRequest, VNRequestTextRecognitionLevel};
 
+use super::picture::{pack, Pixels};
 use super::{ink, look_with, CaptureError, LookResult, Rect, Watch};
 use crate::chatlines::OcrLine;
 
@@ -63,11 +64,29 @@ impl Worker {
     }
 
     pub fn look(&mut self, key: Option<&str>, rect: Rect) -> LookResult {
+        self.with_capture(rect, |worker, image| {
+            let ink_now = key.and_then(|_| with_pixels(image, |p, alpha_at| ink(p.bytes, p.width, p.height, p.bytes_per_row, alpha_at)));
+            look_with(&mut worker.watches, key, ink_now, || recognize(image))
+        })
+    }
+
+    pub fn picture(&mut self, rect: Rect) -> Result<String, CaptureError> {
+        self.with_capture(rect, |_, image| {
+            with_pixels(image, |pixels, _| pack(&pixels))
+                .unwrap_or_else(|| Err(CaptureError::Failed("系统给的截图格式不认识".into())))
+        })
+    }
+
+    fn with_capture<T>(
+        &mut self,
+        rect: Rect,
+        then: impl FnOnce(&mut Self, &CGImage) -> Result<T, CaptureError>,
+    ) -> Result<T, CaptureError> {
         if !has_permission() {
             return Err(CaptureError::Permission);
         }
         autoreleasepool(|_| {
-            let result = self.look_once(key, rect);
+            let result = self.capture(rect).and_then(|image| then(self, &image));
             if result.is_err() {
                 // Displays may have changed; look again next time.
                 self.content = None;
@@ -101,7 +120,7 @@ impl Worker {
         Ok(content)
     }
 
-    fn look_once(&mut self, key: Option<&str>, rect: Rect) -> LookResult {
+    fn capture(&mut self, rect: Rect) -> Result<CFRetained<CGImage>, CaptureError> {
         let content = self.shareable_content()?;
         // SAFETY: plain getters on objects the system gave us.
         let displays = unsafe { content.displays() }.to_vec();
@@ -155,9 +174,7 @@ impl Worker {
             config.setPixelFormat(u32::from_be_bytes(*b"BGRA"));
         }
 
-        let image = capture(&filter, &config)?;
-        let ink_now = key.and_then(|_| image_ink(&image));
-        look_with(&mut self.watches, key, ink_now, || recognize(&image))
+        capture(&filter, &config)
     }
 }
 
@@ -196,9 +213,9 @@ fn capture(filter: &SCContentFilter, config: &SCStreamConfiguration) -> Result<C
         .map_err(|_| CaptureError::Failed("系统没有回应".into()))?
 }
 
-/// The text-like pixels of a capture, or None if its pixel layout is not
-/// the 32-bit one asked for.
-fn image_ink(image: &CGImage) -> Option<Vec<u64>> {
+/// The pixels of a capture, and which of a pixel's four bytes is alpha; None
+/// if its pixel layout is not the 32-bit one asked for.
+fn with_pixels<T>(image: &CGImage, then: impl FnOnce(Pixels<'_>, usize) -> T) -> Option<T> {
     let width = CGImage::width(Some(image));
     let height = CGImage::height(Some(image));
     let bytes_per_row = CGImage::bytes_per_row(Some(image));
@@ -221,7 +238,9 @@ fn image_ink(image: &CGImage) -> Option<Vec<u64>> {
         || alpha == CGImageAlphaInfo::NoneSkipFirst;
     // In memory, little-endian reverses the order of the four bytes.
     let alpha_at = if alpha_first == little { 3 } else { 0 };
-    Some(ink(bytes, width, height, bytes_per_row, alpha_at))
+    let first = if alpha_at == 0 { 1 } else { 0 };
+    let rgb = if little { [first + 2, first + 1, first] } else { [first, first + 1, first + 2] };
+    Some(then(Pixels { bytes, width, height, bytes_per_row, rgb }, alpha_at))
 }
 
 /// Text in the image, read by Vision on this Mac.
