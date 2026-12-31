@@ -1,0 +1,612 @@
+# WildLinguist 常用句 / common phrases (WoW: Forever)
+#
+# 伴侣程序翻译聊天时先查这里：整句话都能用下面的句式拼出来，就直接显示，不问 AI；
+# 只要有一个词对不上，整句交给 AI。所以宁可少写，不要写意思会变的（比如 inc、gg）。
+# The companion looks here before it asks the AI. A message is translated from
+# this file only when every word of it is covered; otherwise all of it goes to
+# the AI. So leave out anything whose meaning depends on the situation.
+#
+# 每行一个句式 / one pattern per line:   英文 English | 中文 Chinese
+#
+#   (a/b c)  其中一个 / one of these
+#   [a/b]    可有可无 / may be missing
+#   #        数字，按顺序填进中文里的 # / a number, fills the # in the Chinese
+#            （一行开头是 # 就成了注释，所以句首的数字写成 (#)）/ (#) at the start of a line
+#   … ?      问句，聊天里要有问号 / a question; the message must have the ?
+#   … [?]    问句，没打问号也算 / a question even without the ?
+#            别的句式后面跟着问号就不算，交给 AI
+#            any other pattern does not match when a ? follows it
+#   + …      只能跟在别的话后面 / only after something else
+#   {goal}   地下城、团队副本、地区（来自 slang.txt 和游戏地名）/ dungeon, raid, zone
+#   {roles}  职责和职业，可以是一串 / roles and classes, "tank and 2 dps"
+#   {who}    说话的人：等级、天赋、职业 / the speaker, "23 mage"
+#   {craft}  专业的人 / a crafter
+#   {items}  物品，可以带数量和价格 / items with counts and prices, "20 [Linen Cloth] 5s ea"
+#   {price}  价钱 / money, "50g each"
+#   {mark}   团队标记 / raid marks
+#
+# 一句话可以由几个句式连起来，中文用逗号接上。几种拆法都行时，用段数最少的，再按先后。
+# A message may be several patterns in a row; fewest patterns wins, then the
+# one that comes first here.
+#
+# @ 开头的是词表 / lines with @ are words for the {…} above:
+#   @goal @role @class @spec @craft @item @mark   英文, 英文 | 中文
+
+@role tank, tanks | 坦克
+@role MT, main tank | 主坦
+@role OT, off tank | 副坦
+@role heal, heals, healer, healers, healz | 治疗
+@role dps, deeps, damage | 输出
+@role ranged dps, range dps, rdps, ranged | 远程输出
+@role melee dps, mdps, melee | 近战输出
+@role caster dps, caster, casters | 法系输出
+
+@class warrior, warriors, warr, warri | 战士
+@class paladin, paladins, pala, pally, paly | 圣骑士
+@class hunter, hunters | 猎人
+@class rogue, rogues | 盗贼
+@class priest, priests | 牧师
+@class spriest, shadow priest | 暗牧
+@class shaman, shamans, sham, shammy | 萨满
+@class mage, mages | 法师
+@class warlock, warlocks, lock, locks | 术士
+@class druid, druids, dru | 德鲁伊
+@class boomkin, boomy, moonkin | 鸟德
+
+@spec prot, protection | 防护
+@spec ret, retribution | 惩戒
+@spec holy | 神圣
+@spec disc, discipline | 戒律
+@spec resto, restoration | 恢复
+@spec feral | 野性
+@spec ele, elemental | 元素
+@spec enh, enhance, enhancement | 增强
+@spec fury | 狂怒
+@spec arms | 武器
+@spec frost | 冰霜
+@spec fire | 火焰
+@spec affli, affliction | 痛苦
+@spec demo, demonology | 恶魔
+@spec destro, destruction | 毁灭
+
+@craft enchanter, ench, chanter | 附魔师
+@craft alchemist, alch | 炼金师
+@craft blacksmith | 铁匠
+@craft leatherworker, LW | 制皮师
+@craft tailor | 裁缝
+@craft engineer, engi, engy | 工程师
+@craft lockpicker, lockpick | 会开锁的盗贼
+
+@goal hogger | 霍格
+@goal vancleef, van cleef, edwin vancleef | 范克里夫
+@goal princess | 玛拉顿公主
+@goal stockades, the stockades | 监狱
+@goal strat live, stratholme live | 斯坦索姆活人区
+@goal strat UD, strat undead, stratholme UD, stratholme undead | 斯坦索姆亡灵区
+@goal onyxia | 黑龙
+@goal ragnaros, rag | 拉格纳罗斯
+@goal BG, BGs, battleground, battlegrounds | 战场
+@goal AV | 奥山
+@goal WSG | 战歌
+@goal AB | 阿拉希
+@goal quests, questing | 任务
+@goal elite quests, elites | 精英任务
+@goal dungeons | 副本
+
+@item linen | 亚麻布
+@item wool | 毛料
+@item silk | 丝绸
+@item mageweave | 魔纹布
+@item runecloth | 符文布
+@item felcloth | 恶魔布
+@item mooncloth | 月布
+@item peacebloom | 宁神花
+@item silverleaf | 银叶草
+@item earthroot | 地根草
+@item mageroyal | 魔皇草
+@item briarthorn | 石南草
+@item swiftthistle | 迅蓟叶
+@item bruiseweed | 跌打草
+@item stranglekelp | 荆棘藻
+@item kingsblood | 皇血草
+@item liferoot | 活根草
+@item fadeleaf | 枯叶草
+@item goldthorn | 金棘草
+@item wintersbite | 冬刺草
+@item firebloom | 火焰花
+@item sungrass | 太阳草
+@item blindweed | 盲目草
+@item gromsblood | 格罗姆之血
+@item dreamfoil | 梦叶草
+@item plaguebloom | 瘟疫花
+@item icecap | 冰盖草
+
+@mark skull | 骷髅
+@mark cross, x, red x | 红叉
+@mark square, blue square | 方块
+@mark moon | 月亮
+@mark triangle | 三角
+@mark diamond | 菱形
+@mark circle | 圆圈
+@mark star | 星星
+
+# 招人 / looking for members --------------------------------------------------
+
+LFM [for] {goal} | {goal}缺人
+LF#M [for] {goal} | {goal}还缺#人
+LFM [for] {goal} (need/needs/needing) [a] {roles} | {goal}缺{roles}
+LFM [for] {goal} (only need/just need/need only) [a] {roles} | {goal}只缺{roles}
+LFM [for] {goal} (still need/still needing) [a] {roles} | {goal}还缺{roles}
+LF#M [for] {goal} (need/needs/needing/only need/just need/still need) [a] {roles} | {goal}还缺#人，要{roles}
+LFM [for] {goal} {roles} | {goal}缺{roles}
+LF#M [for] {goal} {roles} | {goal}还缺#人，要{roles}
+LFM {roles} [for/to/4] {goal} | {goal}缺{roles}
+LF#M {roles} [for/to/4] {goal} | {goal}还缺#人，要{roles}
+LFM {roles} | 缺{roles}
+LF#M {roles} | 还缺#人，要{roles}
+LFM (need/needs/needing) [a] {roles} | 缺{roles}
+LF#M (need/needs/needing) [a] {roles} | 还缺#人，要{roles}
+LF#M | 还缺#人
+LFM | 缺人
+{goal} LFM | {goal}缺人
+{goal} LF#M | {goal}还缺#人
+{goal} LFM {roles} | {goal}缺{roles}
+{goal} LF#M {roles} | {goal}还缺#人，要{roles}
+{goal} (need/needs/needing/LF) [a] {roles} | {goal}缺{roles}
+{goal} (only need/just need/need only) [a] {roles} | {goal}只缺{roles}
+{goal} (still need/still needs) [a] {roles} | {goal}还缺{roles}
+{goal} # (more/spots/spots left/spots open) | {goal}还有#个位置
+{goal} (last spot/one more/one spot left/one spot) | {goal}还差最后一个
+(LF/looking for) [a] {roles} [for/to/4] {goal} | {goal}找{roles}
+(LF/looking for) [a] {roles} | 找{roles}
+(need/needs/needing) [a] {roles} [for/4] {goal} | {goal}缺{roles}
+(need/needs/needing) [a] {roles} | 缺{roles}
+(only need/just need/need only) [a] {roles} | 只缺{roles}
+(still need/still needing/still LF/still looking for) [a] {roles} | 还缺{roles}
+(need one more/one more) {roles} | 还差一个{roles}
++ need # more | 还缺#人
+need # more for {goal} | {goal}还缺#人
++ need one more | 还差一个
+need one more for {goal} | {goal}还差一个
+[we/we already/already] (have/got) {roles} | 已有{roles}
++ (all roles/any role/any class/any role welcome/all welcome/anyone welcome/everyone welcome) | 什么职责都行
++ need (all/all roles/everything/everyone) | 什么职责都要
+LFM [for] {goal} (all roles/any role/all/any) | {goal}缺人，什么职责都要
+LF#M [for] {goal} (all roles/any role/any) | {goal}还缺#人，什么职责都行
++ (last spot/one spot left) | 最后一个位置
++ # (spots/spots left/spots open) | 还有#个位置
++ [and/then/and then] (g2g/gtg/good to go/we go/ready to go/then go) | 齐了就走
++ starting (now/soon) | 马上开
++ (almost full/nearly full) | 快满了
++ (summons/summon/summs/summ/sums) (ready/up/available/avail/at door/at stone) | 能拉人
++ (have/got) (summons/summon/summs/summ/sums/lock for summons/lock for summon/lock for summ) | 能拉人
++ (fast/quick/smooth) run | 速刷
++ (full clear/FC/full run) | 全通
++ (chill/chill run/chill group/relaxed/casual) | 轻松打
++ (first timers welcome/new players welcome/noobs welcome/first time ok) | 新手也行
++ (experienced only/exp only/must know tactics/know the fights) | 要有经验的
+LFM [for] {goal} (spam/farm/farming) | {goal}连刷缺人
+LFM [for] {goal} (full clear/FC/full run) | {goal}全通，缺人
+LF#M [for] {goal} (full clear/FC/full run) | {goal}全通，还缺#人
+LF#M [for] {goal} (spam/farm/farming) | {goal}连刷，还缺#人
+(forming/making/starting) [a] {goal} [group/grp/run/party] | 组{goal}的队
+(forming/making/starting) [a] (group/grp/party) for {goal} | 组{goal}的队
+
+# 求组 / looking for a group --------------------------------------------------
+
+{who} LFG {goal} | {who}求组{goal}
+{who} LFG for {goal} | {who}求组{goal}
+{who} LFG | {who}求组
+LFG [for] {goal} {who} | {who}求组{goal}
+LFG [for] {goal} | 求组{goal}
+LFG {who} | {who}求组
+LFG | 求组
+{who} (LF/looking for) [a] {goal} [group/grp/party] | {who}找{goal}的队
+{who} (LF/looking for) [a] (group/grp/party) (for/to/4) {goal} | {who}找{goal}的队
+{who} (LF/looking for) [a] (group/grp/party) | {who}找队
+(LF/looking for) [a] {goal} (group/grp/party) | 找{goal}的队
+(LF/looking for) [a] (group/grp/party) (for/to/4) {goal} | 找{goal}的队
+(LF/looking for) [a] (group/grp/party) | 找队
+LF {goal} | 找{goal}的队
+{who} (here/ready/available/up for it) | {who}，可以来
+{who} for {goal} | {who}，想去{goal}
+{who} for {goal} ? | {goal}要{who}吗？
+i can (tank/tank it) | 我能当坦克
+i can (heal/heal it) | 我能治疗
+i can dps | 我能打输出
+i can (tank or heal/heal or tank) | 坦克治疗我都行
+can (tank or heal/heal or tank) | 坦克治疗都行
+can (tank or dps/dps or tank) | 坦克输出都行
+can (heal or dps/dps or heal) | 治疗输出都行
+can (you/u) tank [?] | 你能当坦克吗？
+can (you/u) heal [?] | 你能治疗吗？
+can (anyone/someone/any1) tank [?] | 有人能当坦克吗？
+can (anyone/someone/any1) heal [?] | 有人能治疗吗？
+
+(anyone/anybody/any1) [up/down] for {goal} [?] | 有人去{goal}吗？
+(anyone/anybody/any1) (doing/doin/running/going/going to/run/do/forming) {goal} [?] | 有人去{goal}吗？
+(anyone/anybody/any1) (want/wants/wanna/want to/wants to/wanting to) (do/run/go/go to/join) {goal} [?] | 有人想去{goal}吗？
+(anyone/anybody/any1) (interested in/keen for/keen on) {goal} [?] | 有人想去{goal}吗？
+(anyone/anybody/any1) {goal} [?] | 有人去{goal}吗？
+any (groups/group/grp/grps) (for/doing/running) {goal} [?] | 有去{goal}的队吗？
+any {goal} (groups/group/grp/grps/runs) [?] | 有去{goal}的队吗？
+who (wants/wants to/want/wanna) (do/run/go/go to) {goal} [?] | 谁想去{goal}？
+{goal} (anyone/anybody/any1) ? | 有人去{goal}吗？
+(can/could/will/would) (anyone/anybody/someone/any1) help [me/us] [with/w/on] {goal} [?] | 有人能帮忙打{goal}吗？
+(anyone/someone) (able to help/want to help/wanna help) [me/us] [with/w/on] {goal} [?] | 有人能帮忙打{goal}吗？
+(need help/need some help/LF help/looking for help) [with/w/on/for/in] {goal} | {goal}求帮忙
+(need help/need some help/help) (pls/plz/please) | 求帮忙
+
+# 进组、拉人 / joining and summons --------------------------------------------
+
+(inv/invite) [me] [pls/plz/please] | 组我
+can i (get/have) [an] (inv/invite) [pls/plz/please] [?] | 能组我吗？
+(can/may) i (join/come/come along/tag along) [pls/plz/please] [?] | 我能来吗？
+(room for/got room for/have room for/space for) (me/one more/another/another one) ? | 还能加我一个吗？
+(room for/got room for/have room for/space for) # more ? | 还能再来#个吗？
+any (room/spots/spot/space) (left/open) [?] | 还有位置吗？
+(any/got/got any/have) (room/spots/spot/space) [?] | 还有位置吗？
+still (looking/LFM/looking for more/need more/recruiting/need people) ? | 还招人吗？
+still need [a] {roles} ? | 还缺{roles}吗？
+(you/u) (need/still need) [a] {roles} ? | 你们还缺{roles}吗？
+need [a] {roles} ? | 缺{roles}吗？
+is (this/the) group full [?] | 队伍满了吗？
+(group/grp/party) [is/its] full [now/ty/thx/thanks/sry/sorry] | 队伍满了
+(we are/were/we r) full [now/ty/thx/thanks/sry/sorry] | 我们满了
+(sry/sorry) (we are/were/we r/group is/grp is) full | 抱歉，满了
+full (ty/thx/thanks/sry/sorry) | 满了
+no longer (LFM/looking/need anyone) | 不招了
+
+(summon/summ/sum) [me] (pls/plz/please) | 求拉我
+can i (get/have) [a] (summon/summ/sum/port) [pls/plz/please] [?] | 能拉我一下吗？
+can i (get/have) [a] (summon/summ/sum) to {goal} [pls/plz/please] [?] | 能拉我去{goal}吗？
+can (you/u/someone/anyone/any1) (summon/summ/sum) [me] [pls/plz/please] [?] | 能拉我一下吗？
+can (you/u/someone/anyone/any1) (summon/summ/sum) me to {goal} [pls/plz/please] [?] | 能拉我去{goal}吗？
+need [a] (summon/summ/sum) [pls/plz/please] | 需要拉一下
+need [a] (summon/summ/sum) to {goal} [pls/plz/please] | 需要拉到{goal}
+need (summons/summs/sums) ? | 需要拉人吗？
+(who/anyone/any1) (needs/need) [a] (summon/summ/sum/summons/summs/sums) [?] | 谁需要拉？
+(accept/click/take) [the] (summon/summ/sum) [pls/plz/please] | 点一下召唤
+(click/click the) (portal/port/stone) [pls/plz/please] | 点一下门
+need # (clicks/clickers/to click) [pls/plz/please] | 需要#个人点门
+(need clicks/need clickers/clicks/clickers/help summon/help summ) [pls/plz/please] | 来人点门
+
+# 买卖 / trade ----------------------------------------------------------------
+
+(WTS/selling/sell/for sale) {items} | 出售{items}
+(WTB/buying/buy) {items} | 收购{items}
+(WTT/trading) {items} | 交换{items}
+WTS cheap {items} | 便宜卖{items}
+WTB all {items} | 有多少{items}收多少
+WTB (any/some) {items} | 收购{items}
+(want to sell/wanna sell/looking to sell) {items} | 出售{items}
+(want to buy/wanna buy/looking to buy/LF seller of) {items} | 收购{items}
+(anyone/anybody/any1/someone) (selling/sell/sells) {items} [?] | 有人卖{items}吗？
+(anyone/anybody/any1/someone) (buying/buy/want to buy/wanna buy/want/wants) {items} [?] | 有人要{items}吗？
+(anyone/anybody/any1) (need/needs) {items} [?] | 有人需要{items}吗？
+(anyone/anybody/any1) (have/has/got) {items} [?] | 有人有{items}吗？
+(anyone/anybody/any1) (have/has/got) {items} (for sale/to sell) [?] | 有人卖{items}吗？
+(price check/PC/PC on/price check on/price on) {items} [?] | {items}值多少钱？
+how much (for/is/are) {items} [?] | {items}多少钱？
+how much is {items} worth [?] | {items}值多少钱？
+whats {items} worth [?] | {items}值多少钱？
+{items} how much ? | {items}多少钱？
+how much [?] | 多少钱？
+how much (do/are) (you/u) (want/asking) [?] | 你要多少钱？
+how much (you/u) (want/asking/selling for/paying) [?] | 你出什么价？
++ (or best offer/obo/neg/negotiable/open to offers/taking offers/offers welcome) | 可议价
++ (offers/offer/make offer/make me an offer/make an offer/send offers) | 开个价
++ (paying/will pay/can pay/ill pay) {price} | 出{price}
++ (asking/asking for/price is/price) {price} | 要价{price}
++ (for/at/@) {price} | {price}
++ {price} | {price}
++ (cheap/cheaper than AH/cheaper than on AH/below AH/below AH price/under AH) | 比拍卖行便宜
++ (have/got) (lots/plenty/a lot/loads/tons) | 有很多
++ (any amount/any quantity/any qty) | 多少都行
++ (COD/COD ok/can COD/COD is fine/COD me) | 可以付款取信
++ (in/at/@/im in/im at/meet in/located in/currently in) {goal} | 人在{goal}
++ (link/links/link me) (pls/plz/please) | 发个链接
+
+LF {craft} | 找{craft}
+(LF/looking for/need) [a/an] {craft} (for/to make/to craft/who can make/that can make/who can craft/that can craft/with) {items} | 找{craft}做{items}
+(LF/looking for/need) [a/an] {craft} | 找{craft}
+(LF/looking for/need) (someone/anyone) (to make/to craft/who can make/that can make/who can craft/that can craft) {items} | 找人做{items}
+LF (crafter/craft) [for] {items} | 找人做{items}
+(can/could) (anyone/someone/any1) (make/craft) [me] {items} [?] | 有人能做{items}吗？
+(anyone/any1) [able to/can] (make/craft) {items} [?] | 有人能做{items}吗？
+any {craft} (on/online/here/around/in town/about) [?] | 有{craft}在吗？
+any {craft} [?] | 有{craft}吗？
+{craft} LFW | {craft}接活
+(#) {craft} LFW | #级{craft}接活
+LFW {craft} | {craft}接活
+LFW # {craft} | #级{craft}接活
++ (your mats/ur mats/bring mats/bring your mats/bring your own mats) | 材料自备
++ (my mats/have mats/i have mats/i have the mats/have all mats/got mats/i got mats) | 材料我有
++ (tips/tip) (appreciated/welcome/are welcome/are appreciated) | 小费随意
++ (will tip/tipping/ill tip/can tip/will tip well/tipping well) | 给小费
++ (tip/tipping/will tip/ill tip) {price} | 小费{price}
++ (free/for free) | 免费
+
+(WTB/LF/need/looking for) [a] (port/portal/mage port) (to/for) {goal} | 求传送门去{goal}
+(WTB/LF/need/looking for) [a] {goal} (port/portal) | 求传送门去{goal}
+(WTB/LF/need/looking for) [a] (port/portal/mage port) | 求传送门
+(LF/need/looking for) [a] mage (for/4) [a] (port/portal) [pls/plz/please] | 找法师开门
+(LF/need/looking for) [a] mage (for/4) [a] (port/portal) to {goal} [pls/plz/please] | 找法师开门去{goal}
+(port/portal) to {goal} [pls/plz/please] | 求传送门去{goal}
+can (i/we) (get/buy/have) [a] (port/portal) to {goal} [pls/plz/please] [?] | 能开个门去{goal}吗？
+(any/any1) (mage/mages) (for/doing/selling) (port/ports/portal/portals) [?] | 有法师开门吗？
+(any/any1) (mage/mages) (for/doing/selling) (port/ports/portal/portals) to {goal} [?] | 有法师开门去{goal}吗？
+(WTS/selling) (port/ports/portal/portals) to {goal} | 卖传送门，去{goal}
+(WTS/selling) (port/ports/portal/portals) [anywhere/to all cities/to any city] | 卖传送门
+(WTB/LF) [a] (summon/summ/sum) to {goal} | 求拉到{goal}
+(WTS/selling) (summons/summon/summs/summ) to {goal} | 卖召唤，拉到{goal}
+(LF/need/looking for) [a] mage (for/4) (food/water/food and water/water and food/food & water) | 找法师做吃的喝的
+(WTB/LF/need) (food and water/water and food/food & water) | 求吃的喝的
+(LF/need/looking for) [a] rogue to open (box/boxes/lockbox/lockboxes/a box/a lockbox/my lockbox) | 找盗贼开锁箱
+
+(WTS/selling) {goal} (boost/boosts/boosting/carry/carries) | 卖{goal}带刷
+(WTS/selling) (boost/boosts/boosting/carry/carries) (in/for/to) {goal} | 卖{goal}带刷
+(WTB/LF/looking for/need) [a] {goal} (boost/boosts/boosting/carry) | 求带{goal}
+(WTB/LF/looking for/need) [a] (boost/boosts/carry) (in/for/to) {goal} | 求带{goal}
+(WTS/selling) (boost/boosts/boosting/carry) | 卖带刷
+(WTB/LF) (boost/boosts/boosting/carry) | 求带刷
+(can/could) (anyone/someone/any1) (boost/carry) me (in/through/thru) {goal} [?] | 有人能带我刷{goal}吗？
+
+# 私聊 / whispers -------------------------------------------------------------
+
+(pst/PM/PM me/w me/whisper me/msg me/message me/pst me/send tell/send a tell/whisper/DM me) | 密我
+(pst/PM/PM me/w me/whisper me/msg me/message me/whisper) [for/4] (inv/invite/an invite) | 要进组的密我
+(pst/PM/PM me/w me/whisper me/msg me/message me/whisper) (for/4) (info/details/more info/more details) | 详情密我
+(pst/PM/PM me/w me/whisper me/msg me/message me/whisper) [with/w/for/your] (offer/offers/price/prices/your price/your offer/your offers) | 报价密我
+(pst/PM/PM me/w me/whisper me/msg me/message me/whisper) (with/w) (class/spec/role/class and spec/class and level/class and lvl/role and level/level and class/lvl and class/spec and level) | 报上职业等级密我
+(pst/PM/PM me/w me/whisper me/msg me/message me/whisper) if (interested/you want to join/you wanna join/you want in/you need/you want/keen) | 有兴趣密我
+(sent/sent you a/sent u a) (tell/whisper/pm/msg/message) | 密你了
+check (your/ur) (whispers/whisper/tells/pms) | 看一下密语
+
+# 分装备 / loot ---------------------------------------------------------------
+
+(MS > OS/MS over OS/MS before OS/main spec over off spec/main spec > off spec) | 主天赋优先
+(need before greed/NBG/need > greed) | 需求优先于贪婪
+(GDKP/GDKP run) | 金团
+(FFA loot/loot is FFA/free for all loot) | 自由拾取
+(soft res/softres/soft reserve/soft reserves) | 软预定
++ #SR | 软预定#件
++ (nothing reserved/no reserves/no res/nothing HR/no HR/nothing on res) | 没有预定装备
+{items} (HR/hard reserved/hard res/reserved/is reserved/is HR/on res) | {items}已预定
+(HR/hard res/hard reserve/reserving) {items} | {items}已预定
+(anyone/anybody/any1) need (this/it/that) [?] | 有人要这个吗？
+(anyone/anybody/any1) need {items} or can i (have/take) it [?] | 没人要{items}的话，我能拿吗？
+does (anyone/anybody/any1) need {items} [?] | 有人需要{items}吗？
+(everyone/all/everybody/pls/plz/please) greed [pls/plz/please] | 都选贪婪
+greed (all/everything/it/this) [pls/plz/please] | 都选贪婪
+(everyone/all/everybody) need | 都选需求
+(can i/may i/ok if i/mind if i) (need/need this/need that/need it/need on this) [?] | 我能需求这个吗？
+(can i/may i/mind if i) (need/have/take) {items} [?] | {items}能给我吗？
+(need/needed) (by accident/by mistake) | 点错需求了
+(roll/roll for it/please roll/roll pls/everyone roll) | 掷骰子
+roll (for/on) {items} | {items}掷骰子
+who (won/won it/won the roll) [?] | 谁赢了？
+(can i/may i) (trade you/trade u) for {items} [?] | 能跟你换{items}吗？
+
+# 打本 / in the dungeon -------------------------------------------------------
+
+(rdy/ready/im ready/im rdy/i am ready) | 准备好了
+(rdy/ready/everyone ready/all ready/you ready/u ready/are you ready/we ready/are we ready/everyone rdy/all rdy) ? | 准备好了吗？
+(not ready/im not ready/not rdy/not yet) | 还没好
+(1/one/a) (sec/second/moment/min/minute) [pls/plz/please] | 稍等一下
+(wait/hold/hold on/hold up/hang on/wait up) [a sec/a moment/a minute/1 sec/one sec/pls/plz/please/a bit/a min] | 等一下
+(wait for me/wait 4 me) [pls/plz/please] | 等等我
+wait for (mana/mana pls/me to drink/healer mana/heal mana/healers mana) | 等回蓝
+wait for (tank/the tank) | 等坦克
+wait for (healer/heals/the healer) | 等治疗
+wait for (summon/summons/summs/summ) | 等拉人
+(waiting for/waiting on) {roles} | 在等{roles}
+(waiting for/waiting on) # more | 还在等#个人
+(oom/im oom/out of mana/i am oom/going oom/almost oom/nearly oom) | 没蓝了
+(healer/heals/healer is/heals are) (oom/out of mana) | 治疗没蓝了
+(tank/tank is) (oom/out of mana) | 坦克没蓝了
+(need mana/need to drink/gotta drink/mana/mana pls/mana break/drink break) | 要喝水回蓝
+(drinking/im drinking) | 在喝水
+(low mana/low on mana) | 蓝不多了
+
+(pulling/im pulling/pulling now) | 拉怪了
+pulling in # | #秒后拉怪
+(go ahead and pull/you can pull/u can pull/ok to pull) | 可以拉了
+(ok to pull/can i pull/ready to pull/ready for pull/should i pull) ? | 可以拉了吗？
+(dont pull/do not pull/no pulling/stop pulling) [yet/pls/plz/please/anything] | 先别拉怪
+let (the tank/tank/me) pull | 让坦克来拉
+let (the tank/tank) (get aggro/get threat/build threat/hold aggro/get some threat) [first/pls] | 先让坦克拉稳仇恨
+(watch aggro/watch your aggro/watch threat/watch your threat/careful with aggro/careful with threat) | 注意仇恨
+(slow down/slow down pls/slower/slower pls/slow down a bit/not so fast) | 慢一点
+(stay back/stay behind/stay behind me/stay behind tank/stay behind the tank) | 站后面
+(stop attacking/stop dps/stop damage) | 停手
+(focus/focus on/focus on the) (tank target/tanks target/same target) | 集火坦克的目标
+(kill/focus/burn/dps/attack) {mark} [first/1st/now] | 先打{mark}
+{mark} first | 先打{mark}
+{mark} (then/and then) {roles} | 先{mark}，再{roles}
+(sheep/poly) {mark} [pls/plz/please] | 羊{mark}
+sap {mark} [pls/plz/please] | 闷棍{mark}
+CC {mark} [pls/plz/please] | 控住{mark}
+trap {mark} [pls/plz/please] | 陷阱控{mark}
+shackle {mark} [pls/plz/please] | 束缚{mark}
+banish {mark} [pls/plz/please] | 放逐{mark}
+fear {mark} [pls/plz/please] | 恐惧{mark}
+(dont/do not) (break/break the) (sheep/CC/sap/trap/shackle/poly) [pls/plz/please] | 别打醒被控的怪
+can (you/u) (sheep/poly/CC) [?] | 你能控怪吗？
+kill (healer/healers/the healer/the healers/casters/the caster/the casters) first | 先杀后排的治疗法系
+kill (the adds/adds) [first] | 先打小怪
+(inc/incoming) # | 来了#个
+(#) (inc/incoming) | 来了#个
+(#) adds | 来了#个小怪
+(patrol/pat) (inc/incoming/coming) | 巡逻怪来了
+(watch/watch the/watch out for/careful) (pat/patrol/pats/patrols) | 小心巡逻怪
+(behind us/behind you) | 在后面
+(run away/everyone run/just run/run run) | 快跑
+(run out/get out) | 快出去
+(stack/stack up/group up/stack on me/stack on tank) | 站一起
+(spread/spread out) | 散开
+(skip/skip it/skip this/skip these/skip this one/skip them/we can skip/we can skip this/we can skip these) | 跳过不打
+(skip/skip this/we can skip this) ? | 跳过吗？
+(go left/go left side/left side) | 走左边
+(go right/go right side/right side) | 走右边
+(go back/back up/pull back) | 往回走
+(follow me/follow/follow tank/follow the tank) | 跟我走
+(this way/over here) | 这边
+(wrong way/not that way) | 走错了
+(lets go/go go/go go go/lets do this/lets do it/lets roll/off we go) | 走吧
+(keep going/continue/move on/moving on) | 继续
+(boss next/next is boss/boss now/boss time) | 下一个是首领
+(this is the last boss/last boss/final boss) | 最后一个首领
+(clear trash first/clear trash/kill trash first) | 先清小怪
+
+(res/rez/ress/rezz/resurrect) [me] (pls/plz/please) | 求复活
+(res/rez/ress/rezz) me | 复活我
+can (i/someone/anyone/you/u) (get a res/get a rez/res me/rez me/res/rez/res pls) [?] | 能复活我一下吗？
+(need a res/need a rez/need res/need rez) | 需要复活
+(who can/anyone can/can anyone) (res/rez) [?] | 谁能复活？
+(dont release/do not release/no release) | 别释放
+(release/just release/everyone release/release and run back/release and run/release run back) | 释放跑回来
+(run back/running back/im running back/corpse run/corpse running) | 在跑尸
+(wipe/wiped/its a wipe/we wiped/this is a wipe) | 灭团了
+(wipe it/just wipe/lets wipe) | 直接灭了重来
+(im dead/i died) | 我死了
+(tank down/tank died/tank is dead/tank dead) | 坦克倒了
+(healer down/healer died/healer is dead/healer dead/heals down) | 治疗倒了
+(heal me/need heal/need heals/need healing/heal pls/heals pls/heal me pls) | 奶我一口
+heal (tank/the tank) | 奶坦克
+(buffs/buff/rebuff) (pls/plz/please) | 求buff
+can (i/we) (get/have) (buffs/a buff/buff/rebuff/some buffs) [pls/plz/please] [?] | 能上个buff吗？
+(need buffs/need buff/need rebuff/buff me/buff up) | 需要buff
+(fort/fortitude/stam) (pls/plz/please) | 求耐力buff
+(int/arcane int) (pls/plz/please) | 求智力buff
+(motw/mark of the wild) (pls/plz/please) | 求爪子
+(kings/might/wisdom) (pls/plz/please) | 求祝福
+[need] (water/food/food and water/water and food) (pls/plz/please) | 求吃的喝的
+can i (get/have) [some] (water/food/food and water/water and food) [pls/plz/please] [?] | 能给点吃的喝的吗？
+(healthstone/HS/cookie/cookies/healthstones) (pls/plz/please) | 求治疗石
+(need to repair/need repair/gotta repair) | 要去修装备
+(bags full/my bags are full/bags are full/inventory full/full bags) | 包满了
+
+# 任务 / quests ---------------------------------------------------------------
+
+who (has/have/got) (the quest/quest/this quest/quests) [?] | 谁有任务？
+(anyone/any1/anybody) (have/has/got) (the quest/quest/this quest) [?] | 有人有这个任务吗？
+(share/share the/share your) (quest/quests) [pls/plz/please] | 共享一下任务
+can (you/u/someone/anyone) share [the] (quest/quests) [pls/plz/please] [?] | 能共享一下任务吗？
+(shared/sharing/shared the/sharing the) (quest/quests) | 任务共享了
+(cant share/not shareable/its not shareable/not sharable) [it/quest/the quest] | 这个任务不能共享
+(i have/i got/got/have) (the quest/quest/that quest/this quest/it already) | 我有这个任务
+(i dont have/dont have) (the quest/quest/that quest/this quest/it) | 我没有这个任务
+i need # more | 我还差#个
+how many (more/left/do you need/you need/u need/do u need/more do you need) [?] | 还差几个？
+(im done/done/quest done/finished/im finished/all done) | 做完了
+(done/you done/u done/are you done/everyone done/all done/finished) ? | 做完了吗？
+(who needs/anyone need/any1 need/anyone still need/who still needs) (quest/the quest/this quest/the boss/this boss) [?] | 谁还需要这个？
+(loot/loot pls/dont forget to loot/loot the body/loot boss/loot the boss) | 记得拾取
+(where to/where next/where now/what next/whats next/now what) [?] | 接下来去哪？
+(where is/wheres) (the quest giver/quest giver/the entrance/entrance/the instance/the portal) [?] | 在哪？
+where (are/r) (you/u/you guys/u guys/we/we going/we meeting) [?] | 在哪呢？
+where is {goal} [?] | {goal}在哪？
+where (can i/do i/to/do you/can you) (get/find/buy/farm) {items} [?] | {items}在哪弄？
+where (does/do) {items} drop [?] | {items}哪里掉？
+(how do i/how do you/how to/how can i) get to {goal} [?] | 怎么去{goal}？
+(whats the/fastest/whats the fastest/best) way to {goal} [?] | 去{goal}怎么走？
+(what lvl/what level/which level) (for/is/to do/do i need for/do you need for/should i be for) {goal} [?] | {goal}要多少级？
+is (anyone/anybody/any1) (in/at/near) {goal} [?] | 有人在{goal}吗？
+(anyone/anybody/any1) (in/at/near) {goal} [?] | 有人在{goal}吗？
+
+# 来去 / coming and going ------------------------------------------------------
+
+(omw/on my way/otw/im omw/coming/im coming/im on my way) | 在路上
+(omw/on my way/otw) to {goal} | 正往{goal}去
+(be there in/there in/omw/eta) # (min/mins/minutes/m) | #分钟后到
+be there in # | #分钟后到
+(be there soon/almost there/nearly there) | 快到了
+(im here/here now/i am here/im at the door/im at door/im outside) | 我到了
+(im at/im in/i am in/i am at/currently in) {goal} | 我在{goal}
+(brb/be right back) | 马上回来
+(brb/back in/be back in/afk) # (min/mins/minutes/m) | 离开#分钟
+(brb/afk) (1/one/a) (sec/second/min/minute) | 离开一下，马上回来
+(afk/im afk/going afk) | 暂离
+(bio/bio break/brb bio/bio brb/quick bio/need bio/gotta pee/toilet break) | 上个厕所
+(back/im back/i am back) | 回来了
+(wb all/welcome back all) | 欢迎回来
+(i have to go/i gotta go/gotta go/have to go/got to go/i need to go/need to go) [now/sorry/sry/guys] | 我得走了
+(last run for me/last one for me/this is my last/this is my last run) | 我打完这把就走
+(one more run/again/go again/another run) ? | 再来一把吗？
+(im lost/i am lost/i got lost) | 我迷路了
+(im stuck/i am stuck) | 我卡住了
+(DC/DCed/dcd/i DCed/i dcd/got DCed/got dcd/disconnected/i got disconnected) | 我掉线了
+{roles} (DC/DCed/dcd/disconnected/is DC/got DCed) | {roles}掉线了
+(lag/lagging/im lagging/so much lag/huge lag/big lag/laggy) | 好卡
+(anyone else/is anyone else/any1 else) (lagging/getting lag/having lag/laggy) [?] | 还有人也卡吗？
+is (the server/server) (down/lagging/laggy/dying) [?] | 服务器是不是出问题了？
+(server lag/server is lagging/server is laggy) | 服务器卡
+(invis/wait for invis/invis timer) | 等隐身
+
+# 客气话 / manners -------------------------------------------------------------
+
+(ty/thx/thanks/thank you/tyvm/tysm/ty ty/tyty/thank u/many thanks/thanks a lot/ty so much/thank you so much/thx a lot/much appreciated/cheers) [all/everyone/guys/man/bro/mate/dude/again/friend/buddy/sir] | 谢谢
+(ty/thx/thanks/thank you/tyvm/tysm) [all/everyone/guys/man/bro/mate] for (the group/group/grp/the grp/the invite/invite/inv/the inv) [all/everyone/guys] | 谢谢组我
+(ty/thx/thanks/thank you/tyvm/tysm) [all/everyone/guys/man/bro/mate] for (the run/run/the runs/the dungeon) [all/everyone/guys] | 谢谢大家，打得很顺
+(ty/thx/thanks/thank you/tyvm/tysm) [all/everyone/guys/man/bro/mate] for (the help/help/helping/your help/helping me/helping out) [all/everyone/guys] | 谢谢帮忙
+(ty/thx/thanks/thank you/tyvm/tysm) [all/everyone/guys/man/bro/mate] for (the buff/the buffs/buffs/buff) | 谢谢buff
+(ty/thx/thanks/thank you/tyvm/tysm) [man/bro/mate] for (the port/the portal/port/portal/the summon/summon/the summ/summ) | 谢谢拉我
+(yw/you are welcome/youre welcome/no prob/no problem/no worries/nw) [man/bro/mate/dude/all/guys] | 没事，不客气
+(gz/grats/gratz/congrats/congratulations/grats grats/big gratz/big grats) [all/man/bro/mate/dude/everyone] | 恭喜
+(gz/grats/gratz/congrats) on (the ding/ding/level/the level/the lvl) | 恭喜升级
+(gz/grats/gratz/congrats) on (60/lvl 60/level 60) [all/man/bro/mate] | 恭喜升到60级
+(good run/nice run/great run/gr/good group/great group/nice group/good grp/great grp) [all/everyone/guys/ty/thx/thanks/ty all/thanks all/thx all] | 打得真顺，谢谢大家
+(good job/gj/nice job/great job/well done) [all/everyone/guys/man/bro/mate/tank/healer/heals/team] | 干得漂亮
+(gl/good luck/best of luck) [all/everyone/guys/man/bro/mate] | 祝好运
+(hf/have fun/enjoy) [all/everyone/guys/man/bro/mate] | 玩得开心
+(gl hf/glhf/good luck have fun/good luck and have fun) [all/everyone/guys] | 祝好运，玩得开心
+(gn/good night/goodnight/nite/nighty night) [all/everyone/guys/man/bro/mate] | 晚安
+(bye/bye bye/cya/see ya/see you/take care/cya later/see you later/see ya later/ttyl) [all/everyone/guys/man/bro/mate] | 拜拜
+(hi/hello/hey/yo/heya/hiya/sup/howdy) (all/everyone/guys/everybody/team/folks/peeps) | 大家好
+(hi/hello/hey/heya/hiya/howdy) [there/man/bro/mate/dude] | 你好
+(good morning/morning/gm) [all/everyone/guys] | 早上好
+(good evening/evening) [all/everyone/guys] | 晚上好
+(sry/sorry/srry/so sorry/im sorry/apologies) [all/everyone/guys/man/bro/mate/about that/for that] | 抱歉
+(my bad/mb/my fault/oops my bad/that was my fault/that was me/oops) [all/everyone/guys/man/bro/mate] | 我的锅
+(sry/sorry) (wrong chat/wrong channel/wrong person/mt/mistell/wrong tell) | 抱歉，发错了
+(wrong chat/wrong channel/mistell/wrong tell) | 发错了
+(its ok/its okay/its fine/all good/its all good/thats ok/thats fine/dont worry/dont worry about it/no biggie/happens/it happens) [man/bro/mate/dude] | 没关系
+(lol/lmao/lmfao/rofl/haha/hahaha/hahah/hehe/ha ha/lolol/lol lol) | 哈哈哈
+(ding/i dinged/just dinged) | 我升级了
+ding # | 我升到#级了
+(nice/very nice/noice/awesome/sweet) grats | 厉害，恭喜
+
+# 新手、闲聊 / new players and small talk --------------------------------------
+
+(first time/first time here/my first time/its my first time/this is my first time/never been here/never done this/never done this before/never been here before/first time doing this) [sry/sorry] | 我第一次来
+first time in {goal} | 我第一次来{goal}
+(im new/i am new/im new here/im new to this/im a noob/im a newbie/new player here/im new to the game/new to the game/new to wow) | 我是新手
+(anyone/any1) (been here before/know the tactics/know the way/know the fights/know this fight/know the fight/know the strat) [?] | 有人会打吗？
+(whats the/any) (strat/tactics/plan) [here/for this boss/for this/on this boss] [?] | 这里怎么打？
+(what lvl/what level) (are you/r u/are u/are you guys/is everyone/are we/is the group) [?] | 几级了？
+(what lvl/what level) [?] | 几级？
+(lvl/level) ? | 几级？
+(what class/which class) [are you/r u/are u/do you play] [?] | 你是什么职业？
+(im/i am/im a/i am a) {who} | 我是{who}
+(do you/do u/you/u) (have/got) discord ? | 你有 Discord 吗？
+(discord/join discord/get on discord/hop on discord) ? | 上 Discord 语音吗？
+(english isnt my first language/my english is bad/sorry for my english/english is not my first language/my english is not good/sry for my english) | 我英语不太好
+(afk tank/tank is afk/tank afk) | 坦克暂离了
+(afk healer/healer is afk/healer afk/heals afk) | 治疗暂离了
+(anyone here/anyone there/anyone on/anybody here/anyone around/anyone alive) [?] | 有人在吗？
+(any/any1 know any/know any) good (guild/guilds) [?] | 有好的公会吗？
+(LF/looking for) [a/an] (guild/active guild) | 找公会
+(LF/looking for) [a/an] (casual/chill/social/relaxed) guild | 找休闲公会
+(LF/looking for) [a] raiding guild | 找打团的公会
+(LF/looking for) [a] (leveling/levelling) guild | 找练级公会
+{who} (LF/looking for) [a/an] (guild/active guild) | {who}找公会
+{who} (LF/looking for) [a/an] (casual/chill/social/relaxed) guild | {who}找休闲公会
+{who} (LF/looking for) [a] raiding guild | {who}找打团的公会
+{who} (LF/looking for) [a] (leveling/levelling) guild | {who}找练级公会
+(when is/whens) (reset/raid reset/weekly reset) [?] | 什么时候重置？
+(when is/whens) (the raid/raid/raid time) [?] | 什么时候打团？
+(when is/whens) [the/next] (ony/onyxia/ony head) [buff] [?] | 黑龙buff什么时候放？
+(when is/whens) [the/next] rend [buff] [?] | 酋长祝福什么时候放？
+(ony/onyxia/ony head) [buff] in # (min/mins/minutes/m) | #分钟后放黑龙buff
+rend [buff] in # (min/mins/minutes/m) | #分钟后放酋长祝福

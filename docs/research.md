@@ -22,6 +22,8 @@
 | 2026-12-10 | 作者改用 **GeForce NOW** 玩：GFN 上只能装英伟达挑过的插件，我们的插件进不去；伴侣程序能用（只看屏幕），但作者觉得**慢**。做了四处提速，加了设置页「速度」好知道时间花在哪。见 §10 Phase 2「提速」 |
 | 2026-12-22 | **伴侣程序要做成真正的伴侣**（作者：「光翻译不行，太鸡肋了」「既然是伴侣，就要做到伴侣的能力，攻略，建议等一个不能少」）。加「问伴侣」：按角色推荐去处、回答攻略问题、点一下读屏幕上的任务或物品。答案必须以查得到的资料为依据，查不到就写明；不做实时战斗指挥。不依赖插件，GeForce NOW 上也能用。见 §10 Phase 2「问伴侣」 |
 | 2026-12-22 | **问伴侣改成从翻译框上的按钮打开，打开时先截一张全屏发给 AI**（作者的主意：「在翻译框体加个按钮，点击后右侧弹出一个对话框，弹出的时候先全屏截图。在用户输入的途中，AI 可以看一下用户现在的状态」；「截图也按你说的默认发」）。这改了之前「不发截图」的规矩：只有问伴侣发，第一次先给看图再问同不同意，可以改成只发文字或关掉。每次打开只看一次，不持续看，不做实时指挥。见 §10 Phase 2「看屏幕」 |
+| 2026-12-31 | **记住翻过的话，只存在本机**（作者：「我覺得可以存翻過的話，但是也就是說我們要有本地數據庫」「先做本地版」）。只存综合、交易这类公共频道，不记是谁说的；密语、队伍、公会和玩家自建的频道不存。云端共享的翻译库先不做：要服务器和维护，要上传玩家的聊天，现在用的人也太少。改为随程序附带四百多种常用句式。见 §4.2 和 §10 Phase 2「不问 AI」 |
+| 2026-12-31 | **接下来从同类翻译工具里借鉴**：专门的翻译模型（治「慢」）、在覆盖层点一句就能回。见 §3「2026-12-31 再查」 |
 
 ---
 
@@ -104,7 +106,24 @@
 | **LamboGuide** | 无限的 AI 攻略问答（配套辅助程序） | 不做聊天翻译 |
 | **Warchest Companion** | 每隔几秒读 `WoWChatLog.txt`，转发无限的交易频道 | 说明无限上至少部分聊天会写进日志。但 ForeverGuild 插件提醒「无限可能要等退出游戏才写入」，所以要实测 |
 
-**市场空白：** 无限上还没有「**副本内外都能用的 AI 整句翻译成中文 + 中文到英文的回复助手 + 免悬停双语名称 + 自带 key 且服务商不限**」的方案。
+**市场空白（12 月 8 日的判断，已经不成立，见下）：** 无限上还没有「副本内外都能用的 AI 整句翻译成中文 + 中文到英文的回复助手 + 免悬停双语名称 + 自带 key 且服务商不限」的方案。
+
+**2026-12-31 再查**（只看了搜索摘要和各家自己的介绍，没有试用）：
+
+| 怎么拿到聊天文字 | 谁在用 | 优点 | 问题 |
+|---|---|---|---|
+| 插件把聊天画成小色块，外部程序读 | RuneLingo（开源，支持中文、自带 key、懂魔兽黑话，**和我们很像**）、TranslateForever | 不会认错字 | 要装插件，GeForce NOW 用不了；部分首领战读不到 |
+| 截图认字 | 我们、Babelarc、Translumo | 不用插件，云游戏也能用 | 偶尔认错 |
+| 读聊天日志 | EVE Chat Translator | 又准又简单 | 无限可能退出游戏才写入 |
+| 读游戏内存 | BabelChat | 准 | 封号风险，不碰 |
+
+可以借鉴的：
+1. **记住翻过的话**（LunaTranslator 有翻译缓存）：已做，见 §4.2。
+2. **专门的翻译模型**：腾讯 Hy-MT2（OpenRouter 标的延迟约 0.6 秒）、阿里 Qwen-MT（能指定术语）。翻黑话准不准要实测；它们不一定按我们的 JSON 格式回答，得单独写一条请求路径。
+3. **在译文旁边直接回**（Babelarc），加上一键复制的常用句（DeepRant）。
+4. **不用 key 先试用**（RuneLingo 送 200 条）：要出钱、架服务器，先不做。
+
+不学的：TranslateForever 会替玩家按粘贴和回车，属于自动操作。我们仍有的长处：不装插件也能用、首领战照样翻、讲语气和意图、官方中文译名。
 
 ---
 
@@ -208,7 +227,10 @@
    - 识别置信度低时，可选把截图直接交给支持图片的模型。作者额度充足，可以默认开启。
 4. **拆行和去重**：按坐标拆行，靠时间戳和「最近已处理的行」去重，处理聊天滚动和淡出。
    - 框里也不是每行都翻：已经是中文的行（简中客户端的系统消息、拾取消息）、自己说的话、只有表情或数字的行直接跳过，只把含英文的别人的话送去翻译。
-5. **翻译和显示**：攒 300～500 ms 一批送去翻译，覆盖层显示「原文 / 译文」。物品名优先用官方对照表，不让 AI 自由发挥。
+5. **先看用不用问 AI**（v0.3）：
+   - 常用句（`glossary/phrases.txt`）：整句话能用句式拼出来就直接翻，有一个词对不上就整句交给 AI。意思要看上下文的（inc、gg、DM）不收。
+   - 翻过的话：只有公共频道、认得出是谁说的、不太短的句子才存。数字和物品必须完全一样；挡位、服务商、模型或提示词变了就重新翻。最多一万句，先忘最久没出现的。
+6. **翻译和显示**：攒 300～500 ms 一批送去翻译，覆盖层显示「原文 / 译文」。物品名优先用官方对照表，不让 AI 自由发挥。
 
 待验证：
 - Vision 对魔兽聊天字体的识别准确率。简中客户端的聊天框用中文字体显示英文，要单独测。
@@ -300,6 +322,9 @@
    - 物品名、玩家名、数字原样保留。
    - 任何语言都译成中文，用国服术语，简短。
 5. 覆盖层能显示原文和译文对照：全翻译挡默认只显示译文，原文要勾选；AI 辅助挡总是显示原文，说明在下面一行。
+- **不问 AI**（2026-12-31，v0.3 里）：`phrases.rs` 读常用句，`known.rs` 存翻过的话（`translations.json`），都在排队等 AI 之前查。设置的「速度」里显示有多少句没等 AI，能关掉、能清空。
+  - 验证：Rust 测试 120 个、插件测试 66 个通过，三个平台 clippy 干净；在 Linux 上用假的聊天画面和假 AI 跑过真程序：重复的话没有再发请求，只差价格的分开翻，队伍聊天没有存，重开程序后还记得。
+  - 还不知道的：真的交易频道里能省多少（要作者玩一晚看「速度」）；识字每次认得不完全一样时会漏掉多少。
 
 ### 7.1 三个挡位的调研（2026-12-08）
 
@@ -479,3 +504,4 @@
 - 技术参考：[Parley](https://www.curseforge.com/wow/addons/parley)；[BabelChat](https://www.curseforge.com/wow/addons/babelchat)；[Azeroth Companion](https://awesome.ecosyste.ms/projects/github.com%2Fnardo86%2Fazeroth-companion)
 - Mac 支持：[World of Warcraft functionality on Macs](https://warcraft.wiki.gg/wiki/World_of_Warcraft_functionality_on_Macs)；[Mac-ever（为 Apple Silicon 上的无限做的插件）](https://www.curseforge.com/wow/addons/mac-ever)
 - Tauri 内存：[tauri-apps/tauri#5889](https://github.com/tauri-apps/tauri/issues/5889)；[Tauri vs Electron 实测（DEV）](https://dev.to/gethopp/tauri-vs-electron-performance-bundle-size-and-the-real-trade-offs-1el4)
+- 同类翻译工具（2026-12-31，只看了搜索摘要）：[RuneLingo 的插件](https://www.curseforge.com/wow/addons/chatbridge-translator)、[RuneLingo](https://runelingo.com/en/)；[TranslateForever](https://github.com/aktalaybilisim/TranslateForever)；[Babelarc](https://alternativeto.net/software/babelarc/about/)；[Translumo](https://github.com/danily07/translumo)；[EVE Chat Translator](https://forums.eveonline.com/t/tool-eve-chat-translator-real-time-chat-translation-100-safe-no-eve-login/513809)；[LunaTranslator](https://www.jb51.net/softs/892165.html)；[DeepRant](https://developer.aliyun.com/article/1651743)；[Hy-MT2](https://openrouter.ai/models/tencent/hy-mt2-1.8b)；[Qwen-MT](https://alibabacloud.com/help/en/model-studio/machine-translation)、[Qwen-MT 的术语功能](https://qwenlm.github.io/blog/qwen-mt)

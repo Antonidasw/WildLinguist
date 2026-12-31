@@ -12,7 +12,9 @@ mod dictionary;
 mod glossary;
 mod guide;
 mod keywords;
+mod known;
 mod look;
+mod phrases;
 mod pipeline;
 mod prompts;
 mod providers;
@@ -66,6 +68,8 @@ pub struct Shared {
     settings: RwLock<Settings>,
     config_dir: PathBuf,
     meter: Arc<usage::Meter>,
+    /// Translations of lines that may come by again.
+    pub known: known::Known,
     /// How long reading and the AI took lately.
     pub speed: speed::Speed,
     pub client: reqwest::Client,
@@ -93,6 +97,7 @@ impl Shared {
         Shared {
             settings: RwLock::new(settings),
             meter: Arc::new(usage::Meter::load(config_dir.join("usage.json"))),
+            known: known::Known::load(config_dir.join("translations.json")),
             config_dir,
             speed: speed::Speed::default(),
             client: providers::http_client(),
@@ -1012,6 +1017,17 @@ fn get_speed(shared: State<'_>) -> speed::SpeedView {
 }
 
 #[tauri::command]
+fn get_known(shared: State<'_>) -> known::KnownView {
+    shared.known.view()
+}
+
+#[tauri::command]
+fn clear_known(shared: State<'_>) -> Result<known::KnownView, String> {
+    shared.known.clear()?;
+    Ok(shared.known.view())
+}
+
+#[tauri::command]
 async fn set_mode(app: AppHandle, shared: State<'_>, mode: String) -> Result<(), String> {
     change_mode(&app, &shared, &mode)
 }
@@ -1073,6 +1089,7 @@ pub fn run() {
             let shared = Arc::new(Shared::new(config_dir, settings));
             app.manage(shared.clone());
             glossary::warm_up();
+            phrases::warm_up();
 
             let handle = app.handle().clone();
             build_tray(&handle, &shared)?;
@@ -1146,16 +1163,18 @@ pub fn run() {
             lookup,
             get_usage,
             get_speed,
+            get_known,
+            clear_known,
             request_permission,
             open_link,
         ])
         .build(tauri::generate_context!())
         .expect("WildLinguist could not start")
-        .run(|_app, event| {
+        .run(|app, event| match event {
             // Closing the last window keeps the app in the menu bar; only
             // 退出 in its menu quits.
-            if let RunEvent::ExitRequested { api, code: None, .. } = event {
-                api.prevent_exit();
-            }
+            RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+            RunEvent::Exit => app.state::<Arc<Shared>>().known.save(),
+            _ => {}
         });
 }

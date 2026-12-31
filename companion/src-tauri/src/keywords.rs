@@ -48,11 +48,16 @@ fn fold(text: &str) -> String {
 
 /// Whether a channel is one of the public, numbered ones, like "2. 交易".
 pub fn is_public(channel: Option<&str>) -> bool {
-    let Some(channel) = channel else { return false };
-    const NAMES: [&str; 8] = ["综合", "交易", "寻求组队", "防务", "世界", "General", "Trade", "LookingForGroup"];
-    let start = channel.trim_start();
+    let start = channel.unwrap_or("").trim_start();
     let digits = start.chars().take_while(char::is_ascii_digit).count();
-    digits > 0 && start[digits..].trim_start().starts_with(['.', '．', '·']) || NAMES.iter().any(|n| channel.contains(n))
+    digits > 0 && start[digits..].trim_start().starts_with(['.', '．', '·']) || is_everyones(channel)
+}
+
+/// Whether a channel is one that everybody is in. Channels that players make
+/// have a number too, and may be for a few friends.
+pub fn is_everyones(channel: Option<&str>) -> bool {
+    const NAMES: [&str; 8] = ["综合", "交易", "寻求组队", "防务", "世界", "General", "Trade", "LookingForGroup"];
+    channel.is_some_and(|channel| NAMES.iter().any(|n| channel.contains(n)))
 }
 
 #[cfg(test)]
@@ -80,5 +85,9 @@ mod tests {
         assert!(!is_public(Some("小队")));
         assert!(!is_public(Some("公会")));
         assert!(!is_public(None));
+        assert!(is_public(Some("5. 朋友群")));
+        assert!(!is_everyones(Some("5. 朋友群")));
+        assert!(is_everyones(Some("2. 交易 - 暴风城")));
+        assert!(!is_everyones(None));
     }
 }

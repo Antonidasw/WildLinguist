@@ -122,6 +122,9 @@ pub struct Settings {
     pub scan_ms: u64,
     /// Earlier lines sent with each batch, so the AI knows the conversation.
     pub context_lines: usize,
+    /// Whether translations of lines in public channels are kept, for when
+    /// the same line comes by again (known.rs).
+    pub keep_translations: bool,
     pub overlay: Overlay,
 }
 
@@ -145,6 +148,7 @@ impl Default for Settings {
             regions: Vec::new(),
             scan_ms: 250,
             context_lines: 8,
+            keep_translations: true,
             overlay: Overlay::default(),
         }
     }

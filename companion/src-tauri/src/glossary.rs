@@ -119,6 +119,30 @@ pub(crate) fn dungeon_slang() -> Vec<(Vec<&'static str>, &'static str)> {
     found
 }
 
+/// Dungeons, raids and zones in the slang glossary: English form and Chinese.
+/// Not those that may be one of two places ("DM").
+pub(crate) fn place_slang() -> impl Iterator<Item = (&'static str, &'static str)> {
+    SLANG.lines().map(str::trim).filter(|l| !l.starts_with('#')).flat_map(|line| {
+        let columns: Vec<&'static str> = line.split('|').map(str::trim).collect();
+        let forms: Vec<(&'static str, &'static str)> = match columns[..] {
+            [english, zh, _, _, "dungeon" | "raid" | "zone"] if !zh.contains('/') => english.split(',').map(|f| (f.trim(), zh)).collect(),
+            _ => Vec::new(),
+        };
+        forms
+    })
+}
+
+/// The official Chinese of what is in a [link], in any case.
+pub(crate) fn official(name: &str) -> Option<&'static str> {
+    glossary().exact.get(&name.trim().to_lowercase()).map(|(zh, _)| *zh)
+}
+
+/// The official Chinese of an item whose name is several words, given as
+/// phrase_key makes them.
+pub(crate) fn item_named(key: &str) -> Option<&'static str> {
+    glossary().phrase.get(key).filter(|(_, kind)| *kind == "item").map(|(zh, _)| *zh)
+}
+
 /// (kind, English, Chinese) for each name in data/names.tsv.
 pub(crate) fn name_rows() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
     NAMES.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).filter_map(|line| {

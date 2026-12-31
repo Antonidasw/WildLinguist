@@ -64,7 +64,7 @@ p.indent { margin-top: -2px; }
 #font-size { width: 70px; }
 
 /* Numbers in usage and speed. */
-#usage-today, #usage-total, #speed-reading, #speed-answer, #speed-translated, #speed-reply {
+#usage-today, #usage-total, #speed-reading, #speed-answer, #speed-translated, #speed-reply, #known-count, #known-kept {
   font-variant-numeric: tabular-nums;
 }
 

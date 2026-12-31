@@ -241,7 +241,7 @@ API key 跟密码一样，不要发给别人，也不要贴到网上。
 按上面「游戏里这样设置」调一下：单开聊天窗口、开时间戳、字大一点、背景深一点。框好以后可以在设置里点「看看识别出什么」检查。
 
 **翻译太慢。**
-先看设置里的「速度」，它记着最近每一步花了多久：
+招人、买卖、打本的常见说法不用问 AI，会直接出中文；公共频道里翻过的话再出现也是，所以交易频道会越用越快。其他的话要等 AI，先看设置里的「速度」，它记着最近每一步花了多久，还有多少句没等 AI：
 - **「AI 翻译」慢**（超过 3 秒）：换个快的模型，比如默认的 claude-haiku-5-5，或者 gemini-2.5-flash、deepseek-chat。会「深度思考」的模型（名字里常带 reasoner、thinking、pro）慢很多。伴侣程序已经会叫 OpenAI、Gemini 这类模型少想一点，但有的模型关不掉。
 - **「原文到译文」比「AI 翻译」慢很多**：聊天太多，在排队等 AI。少框几个区域，交易、综合这种刷屏频道别框（看上面「游戏里这样设置」）。
 - **「识字」慢**（超过 1 秒）：框小一点，只框聊天框；电脑太忙的时候也会慢。
@@ -288,11 +288,14 @@ Windows 11 的「智能应用控制」只放行有数字签名、或者微软认
   - 问伴侣看屏幕：**一张整屏截图**（游戏所在的那块屏幕），你同意以后，每次打开问伴侣或者点「再看一次」时发一张；回答时 AI 觉得要再看，会把同一张再发一次。别的窗口露在外面，也会一起发出去，所以屏幕上有不想发的东西时先收起来。也可以在设置里改成只发屏幕上的字，或者整个关掉。模型看不了图片时，自动改成只发字。
 - 截图只放在内存里，不存到硬盘。除了问伴侣，别的功能都不发截图：聊天的认字在你电脑上用系统自带的功能完成。
 - **去 Warcraft Wiki 查**默认关着。你点了「去 Warcraft Wiki 查一下」，或者在设置里打开以后，资料里没有的东西会去 warcraft.wiki.gg 搜，只发要查的名字，不发你的问题。随时能在设置里关掉。
+- **翻过的话只记公共频道的**（综合、交易、寻求组队……），存在你电脑上的 `translations.json` 里：只有原文和译文，不记是谁说的，不会上传。密语、队伍、团队、公会聊天和玩家自建的频道从来不存。设置的「速度」里可以关掉，也可以一键清空。
 - 设置（包括你填的角色情况）和用量统计（只有数字）存在 `settings.json` 和 `usage.json` 里，位置是 Mac 的 `~/Library/Application Support/app.wildlinguist.companion/`、Windows 的 `%APPDATA%\app.wildlinguist.companion\`。里面没有 key。
 
 ## 帮忙补黑话
 
 黑话词典在 [glossary/slang.txt](glossary/slang.txt)，一行一条，文件开头写了格式。漏了词、解释不对，欢迎直接改这个文件提交，或者开个 issue 告诉我们。
+
+[glossary/phrases.txt](glossary/phrases.txt) 是伴侣程序不用问 AI 就能翻的常用句，也是一行一条，比如 `LFM {goal} | {goal}缺人`。看到招人、买卖里常见、却每次都要等 AI 的说法，加一行就行。
 
 ---
 
@@ -306,6 +309,7 @@ Windows 11 的「智能应用控制」只放行有数字签名、或者微软认
 - 截屏：Mac 用 ScreenCaptureKit，Windows 用 GDI（BitBlt），平时只截框选的那块。认字：Mac 用 Vision；Windows 用 Windows.Media.Ocr，中文、英文各认一遍再按位置合并。
 - Windows 上覆盖层和回复窗口用 SetWindowDisplayAffinity 排除在截图之外；框选区域记下所在屏幕的缩放比例，多块屏幕缩放不同也能算对像素位置。
 - 速度：AI 还在回答时，后面的新消息先排着，下一个请求一起发（一次最多 20 句），不会一句一个请求越排越长。读屏分两步：每 0.25 秒看一眼框住区域的字的像素（闲 10 秒后每 0.5 秒），有变化并且停稳了才识字，这样认到的新消息马上算数；一直在变（视频噪点、聊天框后面的画面）就最多一秒识一次，认到两次才算数。OpenAI 接口的模型会带上 `reasoning_effort`（依次试 none、minimal、low，被拒就退一档或不带），Claude 带 `effort: low`；哪个模型拒了什么会记住，之后不再多试。Windows 的中文、英文两遍识字同时跑。设置页「速度」显示最近 20 次识字、AI 回答、原文到译文、回复助手各花多久（只在内存里）。
+- 不问 AI 的两种情况，都在排队之前查，查到就直接显示：①常用句（`phrases.rs` + `glossary/phrases.txt`）：整句话能用句式拼出来才算，地名、物品名从对照表里填，有一个词对不上就整句交给 AI，只用在全翻译；②翻过的话（`known.rs`）：公共频道里、认得出是谁说的、不太短的句子，按「挡位 + 服务商 + 模型 + 提示词」分开存，大小写和多余的空格不管，数字和物品必须一样。最多一万句，每 5 分钟和退出时写一次盘。
 - 开发时可以用环境变量 `WILDLINGUIST_API_KEY` 提供 key。
 - 自己编译：装 [Rust](https://rustup.rs) 和打包工具 `cargo install tauri-cli --version "^2" --locked`，在 `companion/src-tauri` 里跑 `cargo tauri build`，安装包在 `target/release/bundle/` 下（Mac 还要先 `xcode-select --install`，Windows 要 Visual Studio 的 C++ 编译工具）。
 - 发版：把 `companion/src-tauri/tauri.conf.json` 和 `Cargo.toml` 里的版本号改成新的，提交后推一个同名标签（比如 `git tag v0.2.0 && git push origin v0.2.0`）。GitHub Actions（`.github/workflows/release.yml`）先检查标签和两处版本号一致，再打出 Windows 安装包和 Mac 的 dmg，放进一个草稿 Release，说明文字取自 `.github/release-notes.md`。在 Releases 页面检查后点发布。改了伴侣程序的 PR 也会跑一遍打包，安装包在那次运行页面的 Artifacts 里，可以先下载试装。

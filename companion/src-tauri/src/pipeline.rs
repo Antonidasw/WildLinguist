@@ -16,6 +16,8 @@ use crate::config::{Region, Settings, ASSIST, FULL, IDLE_SCAN_MS};
 use crate::glossary::hints_for_english;
 use crate::guide;
 use crate::keywords;
+use crate::known;
+use crate::phrases;
 use crate::prompts;
 use crate::providers::{ask_json, Ask};
 use crate::speed::Step;
@@ -220,6 +222,11 @@ pub async fn run(app: AppHandle, shared: Arc<Shared>) {
             let context = shared.history(settings.context_lines);
             shared.remember(lines.iter().map(display));
             let lines: Vec<ChatLine> = lines.into_iter().filter(|l| !without_ai.iter().any(|a| a.id == l.id)).collect();
+            let (at_once, lines) = without_asking(&shared, &settings, lines);
+            if !at_once.is_empty() {
+                let _ = app.emit("chat-translated", &at_once);
+            }
+            save_soon(&shared);
             if !lines.is_empty() {
                 lock(&waiting).push_back(Waiting { lines, context, shown: Instant::now() });
                 let (permit, waiting, app, shared) = (requests.clone(), waiting.clone(), app.clone(), shared.clone());
@@ -241,6 +248,42 @@ pub async fn run(app: AppHandle, shared: Arc<Shared>) {
 
 fn lock(waiting: &Mutex<VecDeque<Waiting>>) -> std::sync::MutexGuard<'_, VecDeque<Waiting>> {
     waiting.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The lines whose translation is known, from the common phrases or because
+/// they came by before; and the others.
+fn without_asking(shared: &Shared, settings: &Settings, lines: Vec<ChatLine>) -> (Vec<Translated>, Vec<ChatLine>) {
+    let by = known::made_by(settings);
+    let count = lines.len();
+    let mut at_once = Vec::new();
+    let mut others = Vec::new();
+    let mut from_phrases = 0;
+    for line in lines {
+        // The phrases are translations: AI 辅助 explains instead.
+        let phrase = if settings.mode == FULL { phrases::translate(&line.body) } else { None };
+        from_phrases += usize::from(phrase.is_some());
+        match phrase.or_else(|| settings.keep_translations.then(|| shared.known.recall(&by, &line)).flatten()) {
+            Some(zh) => at_once.push(Translated { id: line.id, zh }),
+            None => others.push(line),
+        }
+    }
+    if count > 0 {
+        shared.known.count(count, from_phrases, at_once.len() - from_phrases);
+    }
+    (at_once, others)
+}
+
+/// How long new translations may be in memory only.
+const SAVE_AFTER: Duration = Duration::from_secs(5 * 60);
+
+fn save_soon(shared: &Arc<Shared>) {
+    if shared.known.save_wanted() {
+        let shared = shared.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(SAVE_AFTER).await;
+            let _ = tokio::task::spawn_blocking(move || shared.known.save()).await;
+        });
+    }
 }
 
 /// The lines waiting, oldest first, as one batch of at most MOST_LINES (or
@@ -325,6 +368,14 @@ async fn translate(app: &AppHandle, shared: &Shared, settings: &Settings, batch:
             }
             let missing: Vec<u64> = ids.iter().copied().filter(|id| !done.iter().any(|d| d.id == *id)).collect();
             let _ = app.emit("chat-translated", &done);
+            if settings.keep_translations {
+                let by = known::made_by(settings);
+                for Translated { id, zh } in &done {
+                    if let Some(line) = lines.iter().find(|l| l.id == *id) {
+                        shared.known.keep(&by, line, zh);
+                    }
+                }
+            }
             if !missing.is_empty() {
                 let _ = app.emit("chat-failed", Failed { ids: missing, error: "AI 没有翻这一句".into() });
             }

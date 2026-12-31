@@ -76,6 +76,16 @@
       <div class="row"><label>回复助手</label><span id="speed-reply"></span></div>
       <div class="row"><label>问伴侣</label><span id="speed-ask"></span></div>
       <div class="row"><label>看屏幕</label><span id="speed-look"></span></div>
+      <div class="row"><label>不用等 AI</label><span id="known-count"></span></div>
+      <div class="row">
+        <label></label>
+        <div class="grow">
+          <label class="check"><input id="keep-translations" type="checkbox"> 记住公共频道里翻过的话</label>
+          <span class="nowrap"><span id="known-kept" class="muted small"></span> <button id="known-clear">清空</button></span>
+        </div>
+      </div>
+      <p class="muted small indent">同一句话再出现就直接显示，不花钱；随程序附带的常用句（招人、买卖、打本）也一样。<br>
+        只存在这台电脑上，只记综合、交易、寻求组队这类公共频道，不记是谁说的；密语、队伍、公会聊天和自建频道从来不存。最多记一万句，满了先忘最久没出现的。换了模型会重新翻。</p>
       <p class="muted small indent">「原文到译文」比「AI 翻译」多出来的，是排队等 AI 的时间。AI 慢：换个快的模型，比如
         <span class="nowrap">claude-haiku-5-5</span>、<span class="nowrap">gemini-2.5-flash</span>、<span class="nowrap">deepseek-chat</span>，别用会「深度思考」的。识字慢：只框聊天框，别框太大。</p>
     </section>

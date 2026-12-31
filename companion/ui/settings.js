@@ -93,6 +93,7 @@ function render() {
   $("#keywords-only").checked = s.keywords_only;
   $("#interval").value = closest(s.scan_ms, [150, 250, 500]);
   $("#context").value = closest(s.context_lines, [0, 4, 8, 15]);
+  $("#keep-translations").checked = s.keep_translations;
 
   // Overlay.
   setValue($("#font-size"), s.overlay.font_size);
@@ -424,6 +425,26 @@ async function renderSpeed() {
 }
 renderSpeed();
 setInterval(renderSpeed, 2000);
+
+// Lines that needed no AI.
+function showKnown(known) {
+  const { lines, phrases, kept } = known;
+  const share = Math.round(((phrases + known.known) / lines) * 100);
+  $("#known-count").textContent = lines
+    ? `累计 ${lines.toLocaleString()} 句里有 ${(phrases + known.known).toLocaleString()} 句（${share}%）：以前翻过的 ${known.known.toLocaleString()}，常用句 ${phrases.toLocaleString()}`
+    : "还没有";
+  $("#known-kept").textContent = kept ? `记住了 ${kept.toLocaleString()} 句` : "还没记住什么";
+  $("#known-clear").disabled = !kept && !lines;
+}
+
+const renderKnown = async () => showKnown(await invoke("get_known"));
+renderKnown();
+setInterval(renderKnown, 5000);
+$("#known-clear").addEventListener("click", () => invoke("clear_known").then(showKnown).catch(showError));
+$("#keep-translations").addEventListener("change", (e) => {
+  state.settings.keep_translations = e.target.checked;
+  save();
+});
 
 invoke("get_state").then((s) => {
   state = s;
